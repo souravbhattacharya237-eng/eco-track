@@ -82,6 +82,12 @@ body::after{
 }
 .wrap{max-width:980px;margin:0 auto;padding:16px 14px 34px}
 .view{display:block}
+/* CRITICAL: without this, .view{display:block} overrides the browser
+   [hidden] rule and ALL sections stay visible stacked — nav taps then
+   look like they do nothing. Keep this line. */
+.view[hidden]{display:none !important}
+.tab{touch-action:manipulation;-webkit-tap-highlight-color:transparent;min-height:44px}
+.nav-error{background:#fff3cd;border:1px solid #e6c65c;color:#5c4700;border-radius:12px;padding:12px 14px;margin:0 0 14px;font-size:14px}
 .card{
   background:var(--card);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
   border:1px solid rgba(255,255,255,.75);outline:1px solid var(--line);

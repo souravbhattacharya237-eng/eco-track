@@ -73,12 +73,12 @@
 </header>
 
 <nav class="tabs" aria-label="Main">
-  <button type="button" class="tab is-active" data-view="dashboard">🏠 Home</button>
-  <button type="button" class="tab" data-view="add">➕ Add activity</button>
-  <button type="button" class="tab" data-view="history">📋 My activities</button>
-  <button type="button" class="tab" data-view="report">📄 Report</button>
-  <button type="button" class="tab" data-view="factors">🔢 How we calculate</button>
-  <button type="button" class="tab" data-view="settings">⚙️ Settings</button>
+  <button type="button" class="tab is-active" data-view="dashboard" data-hash="home" aria-controls="view-dashboard" aria-selected="true">🏠 Home</button>
+  <button type="button" class="tab" data-view="add" data-hash="add" aria-controls="view-add" aria-selected="false">➕ Add activity</button>
+  <button type="button" class="tab" data-view="history" data-hash="history" aria-controls="view-history" aria-selected="false">📋 My activities</button>
+  <button type="button" class="tab" data-view="report" data-hash="report" aria-controls="view-report" aria-selected="false">📄 Report</button>
+  <button type="button" class="tab" data-view="factors" data-hash="factors" aria-controls="view-factors" aria-selected="false">🔢 How we calculate</button>
+  <button type="button" class="tab" data-view="settings" data-hash="settings" aria-controls="view-settings" aria-selected="false">⚙️ Settings</button>
 </nav>
 
 <main id="app" class="wrap">
@@ -97,6 +97,7 @@
      <a href="privacy.html">Privacy Policy</a></p>
 </footer>
 
+<script src="nav.js" defer></script>
 <script src="app.js" defer></script>
 </body>
 </html>

@@ -76,7 +76,7 @@ never in the repo; it lives only in each visitor's browser.
 | --- | --- |
 | `index.html` | Page shell, navigation, security headers (CSP) |
 | `styles.css` | All styling. Colours live in the `:root` block at the top |
-| `app.js` | All app logic. Settings/factors live in the `CONFIG` block at the top |
+| `nav.js` (menu buttons — loads first, keep it) + `app.js` | All app logic. Settings/factors live in the `CONFIG` block at the top |
 | `SECURITY.md` | Security design, honest limits, how to report a problem |
 | `LICENSE` | Proprietary licence — © 2026 Sourav Bhattacharya |
 | `docs/BLUEPRINT_NOTES.md` | How this MVP maps to the product blueprint |
@@ -256,3 +256,6 @@ like "carbon tracker", where large established apps rank first.
 | `icon-192.png`, `icon-512.png`, `apple-touch-icon.png` | Home-screen icons |
 | `privacy.html` | Privacy policy page (data stays on device, no tracking) |
 | `robots.txt`, `sitemap.xml` | Search-engine indexing |
+
+
+> Menu fix note: `.view[hidden]{display:none !important}` in styles.css is essential — without it all sections show stacked and menu taps look dead. `nav.js` wires the menu before `app.js` so buttons work even if a section fails to render.

@@ -17,14 +17,16 @@
 "use strict";
 
 // Bump this version whenever the app shell files change.
-// v4: plain-language text + attractive gradient design (app.js/styles.css/index.html changed).
-const CACHE_VERSION = "eco-track-v4";
+// v5: nav fix — nav.js added; app.js/index/styles now network-first so
+// phones never mix a new page with an old cached script (dead buttons).
+const CACHE_VERSION = "eco-track-v5";
 
 // The complete list of files that may be cached. Nothing else is cached.
 const APP_SHELL = [
   "./",
   "./index.html",
   "./styles.css",
+  "./nav.js",
   "./app.js",
   "./manifest.webmanifest",
   "./icon-192.png",
@@ -61,7 +63,8 @@ self.addEventListener("activate", function (event) {
 // Fetch: same-origin GET only.
 // - Page navigations: try the network first (fresh page), fall back to
 //   the cached shell when offline.
-// - Shell files: serve from cache, refresh in the background.
+// - Code files (html/js/css): network first, cache only offline.
+// - Other shell files (icons/manifest): cache, refresh in background.
 // - Anything else (other origins, POST, etc.): do not touch it.
 self.addEventListener("fetch", function (event) {
   const request = event.request;
@@ -94,6 +97,10 @@ self.addEventListener("fetch", function (event) {
 
   if (!isShellFile) return; // not part of the shell: normal network, no caching
 
+  // Code/page files: NETWORK FIRST, so an update reaches the phone on
+  // the next open and versions never mix. Cache is only the offline
+  // fallback. (Cache-first here caused stale-script dead buttons.)
+  const isCodeFile = /\/(index\.html|nav\.js|app\.js|styles\.css|service-worker\.js)$/.test(path);
   event.respondWith(
     caches.open(CACHE_VERSION).then(function (cache) {
       return cache.match(request).then(function (cached) {
@@ -106,7 +113,7 @@ self.addEventListener("fetch", function (event) {
         }).catch(function () {
           return cached;
         });
-        return cached || network;
+        return isCodeFile ? network : (cached || network);
       });
     })
   );

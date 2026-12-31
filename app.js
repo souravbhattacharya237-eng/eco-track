@@ -517,19 +517,28 @@ function recommendations(monthKey) {
 const views = ["dashboard", "add", "history", "report", "factors", "settings"];
 
 function showView(name) {
+  // nav.js (loaded first) does the actual section switching, so the
+  // menu works even if this file hits an error. It calls back into
+  // EcoTrackRender below to refresh content.
+  if (window.EcoNav && typeof window.EcoNav.showView === "function") {
+    window.EcoNav.showView(name);
+    return;
+  }
+  // Fallback if nav.js somehow did not load.
   views.forEach(function (view) {
-    document.getElementById("view-" + view).hidden = view !== name;
+    var section = document.getElementById("view-" + view);
+    if (section) section.hidden = view !== name;
   });
   document.querySelectorAll(".tab").forEach(function (tab) {
-    tab.classList.toggle("is-active", tab.getAttribute("data-view") === name);
+    var active = tab.getAttribute("data-view") === name;
+    tab.classList.toggle("is-active", active);
+    tab.setAttribute("aria-selected", active ? "true" : "false");
   });
   renderAll();
   window.scrollTo(0, 0);
 }
-
-document.querySelectorAll(".tab").forEach(function (tab) {
-  tab.addEventListener("click", function () { showView(tab.getAttribute("data-view")); });
-});
+/* Menu click listeners live in nav.js — do not add them here again,
+   or every tap would run twice. */
 
 
 /* =====================================================================
@@ -1789,13 +1798,27 @@ function renderSettings() {
    ===================================================================== */
 
 function renderAll() {
-  renderDashboard();
-  if (editingId === null) renderAdd(null);
-  renderHistory();
-  renderReport();
-  renderFactors();
-  renderSettings();
+  // Each section renders inside its own guard: if one section has a
+  // problem, the menu and the other sections keep working, and the
+  // user sees a plain message instead of a dead app.
+  var jobs = [
+    ["dashboard", renderDashboard],
+    ["history", renderHistory],
+    ["report", renderReport],
+    ["factors", renderFactors],
+    ["settings", renderSettings]
+  ];
+  if (editingId === null) jobs.splice(1, 0, ["add", function () { renderAdd(null); }]);
+  var failed = false;
+  jobs.forEach(function (job) {
+    try { job[1](); }
+    catch (error) { failed = true; }
+  });
+  if (failed && window.EcoNav) window.EcoNav.showNavError();
 }
+
+// nav.js calls this after switching sections.
+window.EcoTrackRender = renderAll;
 
 /* Register the service worker: caches ONLY the app shell (pages, styles,
    icons) so the installed app opens offline. It never touches user data.
@@ -1812,3 +1835,4 @@ if ("serviceWorker" in navigator &&
 }
 
 renderAll();
+if (window.EcoNav) window.EcoNav.showView(window.EcoNav.current(), { skipScroll: true });
