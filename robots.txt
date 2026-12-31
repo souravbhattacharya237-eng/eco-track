@@ -1,0 +1,6 @@
+# ECO TRACK — robots.txt
+# Allow search engines to index the public app pages.
+User-agent: *
+Allow: /
+
+Sitemap: https://souravbhattacharya237-eng.github.io/eco-track/sitemap.xml

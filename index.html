@@ -4,9 +4,57 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'">
-<meta name="description" content="ECO TRACK — Measure. Understand. Improve. Your environmental impact, tracked privately on your device.">
-<title>ECO TRACK — Your Environmental Impact</title>
+<!-- Security policy: only our own files may load. No external scripts,
+     fonts, trackers or frames. manifest/worker allow the installable app. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'">
+
+<!-- Search engines (Google etc.) -->
+<title>ECO TRACK — Your Environmental Impact | Free Carbon &amp; Waste Tracker App</title>
+<meta name="description" content="ECO TRACK is a free environmental impact app. Measure, understand and improve your footprint: log electricity, transport, water and waste, see transparent carbon estimates, trends and next actions. Private — your data stays on your device. Install free on Android and iPhone.">
+<meta name="keywords" content="ECO TRACK, carbon footprint tracker, environmental impact app, carbon calculator, waste tracker, water tracker, electricity tracker, eco score, sustainability app, microplastics, Sourav Bhattacharya">
+<meta name="author" content="Sourav Bhattacharya">
+<meta name="robots" content="index,follow">
+<link rel="canonical" href="https://souravbhattacharya237-eng.github.io/eco-track/">
+
+<!-- Installable app (PWA): home-screen install on Android and iOS -->
+<meta name="theme-color" content="#0e7a4d">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="ECO TRACK">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+
+<!-- Social sharing preview (WhatsApp, Facebook, LinkedIn, X) -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="ECO TRACK">
+<meta property="og:title" content="ECO TRACK — Your Environmental Impact">
+<meta property="og:description" content="Measure. Understand. Improve. Free app to track electricity, transport, water and waste with transparent carbon estimates. Private, on-device, installable on Android and iPhone.">
+<meta property="og:url" content="https://souravbhattacharya237-eng.github.io/eco-track/">
+<meta property="og:image" content="https://souravbhattacharya237-eng.github.io/eco-track/icon-512.png">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="ECO TRACK — Your Environmental Impact">
+<meta name="twitter:description" content="Measure. Understand. Improve. Free, private environmental impact tracker. Install on Android and iPhone.">
+<meta name="twitter:image" content="https://souravbhattacharya237-eng.github.io/eco-track/icon-512.png">
+
+<!-- Structured data so search engines understand this is a free app -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "ECO TRACK",
+  "alternateName": "ECO TRACK — Your Environmental Impact",
+  "description": "Free environmental impact tracker: log electricity, transport, water and waste and see transparent pilot carbon estimates, trends and next actions. Private, on-device, installable on Android and iOS.",
+  "url": "https://souravbhattacharya237-eng.github.io/eco-track/",
+  "applicationCategory": "UtilitiesApplication",
+  "operatingSystem": "Android, iOS, Web",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "author": { "@type": "Person", "name": "Sourav Bhattacharya" }
+}
+</script>
+
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -41,7 +89,8 @@
 
 <footer class="footer">
   <p>ECO TRACK MVP · Pilot estimates only — not a certified carbon inventory, regulatory assurance, or verification.</p>
-  <p>Your data stays in this browser on this device. Nothing is sent anywhere.</p>
+  <p>Your data stays in this browser on this device. Nothing is sent anywhere.
+     <a href="privacy.html">Privacy Policy</a></p>
 </footer>
 
 <script src="app.js" defer></script>

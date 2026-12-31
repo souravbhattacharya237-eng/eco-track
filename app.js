@@ -17,6 +17,22 @@
 
 "use strict";
 
+/* Install prompt: Android/Chrome fires "beforeinstallprompt" when the app
+   can be installed to the home screen. We save it here and show an
+   "Install app" button in Settings. iPhone/iPad has no such event —
+   Settings shows the Share > Add to Home Screen steps instead. */
+let deferredInstallPrompt = null;
+window.addEventListener("beforeinstallprompt", function (event) {
+  event.preventDefault();           // stop the automatic mini-banner
+  deferredInstallPrompt = event;    // we will offer our own button
+  if (typeof renderSettings === "function") renderSettings();
+});
+window.addEventListener("appinstalled", function () {
+  deferredInstallPrompt = null;
+  if (typeof renderSettings === "function") renderSettings();
+});
+
+
 /* =====================================================================
    1. CONFIG — EDIT THIS BLOCK
    Everything Sourav is most likely to change lives here.
@@ -1269,6 +1285,54 @@ function renderSettings() {
   dataCard.appendChild(dataButtons);
   root.appendChild(dataCard);
 
+  // Install app (PWA): free home-screen install, no app store needed
+  const installCard = el("div", "card");
+  installCard.appendChild(el("h2", null, "Install ECO TRACK app"));
+  const alreadyInstalled =
+    window.matchMedia("(display-mode: standalone)").matches ||
+    window.navigator.standalone === true;
+  if (alreadyInstalled) {
+    installCard.appendChild(el("p", "muted",
+      "ECO TRACK is already installed on this device. Open it from your " +
+      "home screen any time — it also works offline."));
+  } else if (deferredInstallPrompt) {
+    installCard.appendChild(el("p", "muted",
+      "Install ECO TRACK free on your home screen. No Play Store or App " +
+      "Store needed, and it works offline after installing."));
+    const installBtn = el("button", "btn", "Install app");
+    installBtn.type = "button";
+    installBtn.addEventListener("click", function () {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      deferredInstallPrompt.userChoice.then(function () {
+        deferredInstallPrompt = null;
+        renderSettings();
+      }).catch(function () { /* user dismissed: keep the button */ });
+    });
+    const installButtons = el("div", "btn-row");
+    installButtons.appendChild(installBtn);
+    installCard.appendChild(installButtons);
+  } else {
+    installCard.appendChild(el("p", "muted",
+      "Install ECO TRACK free on your home screen — no app store needed:"));
+    const steps = el("ul", "tight");
+    [
+      "iPhone / iPad (Safari): tap Share, then \"Add to Home Screen\", then Add.",
+      "Android (Chrome): tap the \u22ee menu, then \"Install app\" or \"Add to Home screen\".",
+      "Computer (Chrome/Edge): click the install icon in the address bar."
+    ].forEach(function (step) { steps.appendChild(el("li", null, step)); });
+    installCard.appendChild(steps);
+  }
+  const privacyLink = document.createElement("a");
+  privacyLink.href = "privacy.html";
+  privacyLink.textContent = "Privacy Policy";
+  const privacyPara = el("p", "muted");
+  privacyPara.appendChild(document.createTextNode("Your data stays on this device. Read the "));
+  privacyPara.appendChild(privacyLink);
+  privacyPara.appendChild(document.createTextNode("."));
+  installCard.appendChild(privacyPara);
+  root.appendChild(installCard);
+
   // Security note
   const securityCard = el("div", "card");
   securityCard.appendChild(el("h2", null, "Security & privacy"));
@@ -1297,6 +1361,20 @@ function renderAll() {
   renderReport();
   renderFactors();
   renderSettings();
+}
+
+/* Register the service worker: caches ONLY the app shell (pages, styles,
+   icons) so the installed app opens offline. It never touches user data.
+   Wrapped in checks so the app still works where service workers are
+   unavailable (e.g. opening the file directly). */
+if ("serviceWorker" in navigator &&
+    (window.location.protocol === "https:" ||
+     window.location.hostname === "localhost")) {
+  window.addEventListener("load", function () {
+    navigator.serviceWorker.register("service-worker.js").catch(function () {
+      /* Offline install is a bonus; the app works without it. */
+    });
+  });
 }
 
 renderAll();

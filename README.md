@@ -135,3 +135,53 @@ security) is planned for accounts and multi-device sync — see
 ## Licence
 
 Copyright © 2026 Sourav Bhattacharya. All rights reserved. See `LICENSE`.
+
+## Install the app (free, no app store)
+
+ECO TRACK is an **installable web app (PWA)**. Anyone who finds it through
+Google search can open it and install it to their home screen — free, with
+no Play Store / App Store account, fee or approval. It then opens like a
+normal app and works offline.
+
+- **Android (Chrome):** open the site → tap **Install app** in Settings
+  (or Chrome menu ⋮ → *Install app* / *Add to Home screen*).
+- **iPhone / iPad (Safari):** open the site → **Share** → **Add to Home
+  Screen** → **Add**. (Apple does not allow an automatic install button,
+  so these steps are shown in Settings.)
+- **Computer (Chrome/Edge):** click the install icon in the address bar.
+
+**Honest note:** this is a PWA home-screen install, **not** a Google Play
+Store or Apple App Store listing. Store listings need paid developer
+accounts (Google $25 once, Apple $99/year) and store review; the PWA route
+is free and works on both Android and iOS from the same code.
+
+## Being found on Google
+
+The app includes SEO meta tags, Open Graph/Twitter cards, structured data
+(`SoftwareApplication`, price 0), `robots.txt` and `sitemap.xml` for
+<https://souravbhattacharya237-eng.github.io/eco-track/>.
+
+To help Google index it:
+
+1. Go to [Google Search Console](https://search.google.com/search-console)
+   and add the property `https://souravbhattacharya237-eng.github.io/eco-track/`
+   (verify ownership with the HTML-tag or file method it offers).
+2. In Search Console → **Sitemaps**, submit:
+   `https://souravbhattacharya237-eng.github.io/eco-track/sitemap.xml`
+3. Use **URL Inspection → Request indexing** for the home page.
+4. Share the link (website, LinkedIn, Instagram) — real links help ranking.
+
+Indexing typically takes **days to a few weeks** and is **not guaranteed**;
+Google decides what to index and where it ranks. Searching the exact name
+"ECO TRACK Sourav Bhattacharya" will usually find it before generic terms
+like "carbon tracker", where large established apps rank first.
+
+## PWA files
+
+| File | Purpose |
+| --- | --- |
+| `manifest.webmanifest` | App name, icons, colours, standalone display |
+| `service-worker.js` | Caches only the app shell for offline use; never user data. Bump `CACHE_VERSION` when shell files change |
+| `icon-192.png`, `icon-512.png`, `apple-touch-icon.png` | Home-screen icons |
+| `privacy.html` | Privacy policy page (data stays on device, no tracking) |
+| `robots.txt`, `sitemap.xml` | Search-engine indexing |
