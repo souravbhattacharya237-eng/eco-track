@@ -58,7 +58,9 @@ OpenStreetMap (see *Location* below).
   statistics and easy next steps live in **Report** and the
   **AI Assistant**.
 - Menu order: **Home → Settings → Add activity → My activities →
-  Report → How we calculate → AI Assistant**.
+  Report → How we calculate**. There is no AI Assistant menu button —
+  the assistant is only the round 🤖 button in the bottom-right
+  corner (an old `#assistant` link opens Home with that pop-up open).
 - Add Activity in ~15–30 seconds: electricity (kWh), transport (mode +
   km or miles), water (litres or US gallons), waste (material +
   kg or lb/items + handling stream), date, and
@@ -83,8 +85,8 @@ OpenStreetMap (see *Location* below).
   CSS/SVG only, numbers also written in words. Plus CSV export
   (scope, method, assumptions, limitations included; spreadsheet
   formula-injection safe).
-- **AI Assistant** (floating 🤖 button bottom-right on every screen,
-  plus menu tab `#assistant`): tap the round button to open the chat
+- **AI Assistant** (floating 🤖 button bottom-right on every screen
+  only — no menu button): tap the round button to open the chat
   pop-up (full-width sheet on phones, ✕/–/Esc to close); chat helper that **works on
   your phone, private, no data sent out** — free, with no outside AI
   service and no API key. Tap a suggested question ("What is my biggest

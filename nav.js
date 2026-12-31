@@ -14,7 +14,9 @@
     My activities   -> #history
     Report          -> #report
     How we calculate-> #factors
-    AI Assistant    -> #assistant
+  There is no AI Assistant menu button: the assistant is the round
+  robot button in the bottom-right corner. An old #assistant link
+  opens Home and pops that corner chat open (see below).
   Arrow keys follow the button order in index.html (the DOM order).
 */
 
@@ -24,13 +26,13 @@
   var HASH_TO_VIEW = {
     home: "dashboard", dashboard: "dashboard", settings: "settings",
     add: "add", history: "history", report: "report",
-    factors: "factors", assistant: "assistant"
+    factors: "factors"
   };
   var VIEW_TO_HASH = {
     dashboard: "home", settings: "settings", add: "add", history: "history",
-    report: "report", factors: "factors", assistant: "assistant"
+    report: "report", factors: "factors"
   };
-  var VIEWS = ["dashboard", "settings", "add", "history", "report", "factors", "assistant"];
+  var VIEWS = ["dashboard", "settings", "add", "history", "report", "factors"];
   var current = "dashboard";
 
   function showView(name, options) {
@@ -88,6 +90,21 @@
     return HASH_TO_VIEW[hash] || null;
   }
 
+  // Old #assistant links: there is no assistant section any more.
+  // Open Home instead and pop the corner robot chat open. On first
+  // load app.js has not run yet, so leave it a flag to act on.
+  function isAssistantHash() {
+    return (window.location.hash || "").replace(/^#/, "").toLowerCase() === "assistant";
+  }
+  function handleAssistantHash() {
+    showView("dashboard", { skipScroll: true });
+    if (typeof window.EcoOpenAssistant === "function") {
+      try { window.EcoOpenAssistant(); } catch (error) { /* chat is a bonus */ }
+    } else {
+      window.EcoAssistantHashRequested = true;
+    }
+  }
+
   function wireNav() {
     document.querySelectorAll(".tab[data-view]").forEach(function (tab) {
       if (tab.getAttribute("data-nav-wired") === "yes") return;
@@ -112,6 +129,7 @@
 
   // Back/forward buttons and pasted #links open the right section.
   window.addEventListener("hashchange", function () {
+    if (isAssistantHash()) { handleAssistantHash(); return; }
     var view = viewFromHash();
     if (view && view !== current) showView(view, { skipHash: true });
   });
@@ -119,8 +137,12 @@
   // Scripts are deferred, so the buttons already exist here.
   // Wire them NOW — before app.js even starts.
   wireNav();
-  var initial = viewFromHash();
-  if (initial) showView(initial, { skipHash: true, skipScroll: true });
+  if (isAssistantHash()) {
+    handleAssistantHash();
+  } else {
+    var initial = viewFromHash();
+    if (initial) showView(initial, { skipHash: true, skipScroll: true });
+  }
 
   window.EcoNav = {
     showView: showView,

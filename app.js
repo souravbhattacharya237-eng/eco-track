@@ -683,9 +683,18 @@ function recommendations(monthKey) {
    ===================================================================== */
 
 // Same order as the menu buttons in index.html.
-const views = ["dashboard", "settings", "add", "history", "report", "factors", "assistant"];
+const views = ["dashboard", "settings", "add", "history", "report", "factors"];
 
 function showView(name) {
+  // The assistant has no section/menu button — it is only the corner
+  // robot pop-up. Any old call/link for it lands on Home + pop-up.
+  if (name === "assistant") {
+    name = "dashboard";
+    if (typeof openAssistantPopup === "function") {
+      // Defer so the section switch below happens first.
+      setTimeout(openAssistantPopup, 0);
+    }
+  }
   // nav.js (loaded first) does the actual section switching, so the
   // menu works even if this file hits an error. It calls back into
   // EcoTrackRender below to refresh content.
@@ -2521,7 +2530,6 @@ function renderSettings() {
       if (editingId === null) renderAdd(null);
       renderHistory();
       renderReport();
-      renderAssistant();
       renderAssistantPopup();
       renderFactors();
     } else {
@@ -3021,16 +3029,13 @@ function assistantSend(rawText) {
     assistantChat = assistantChat.slice(-ASSISTANT_MAX_MESSAGES);
   }
   assistantDraft = "";
-  renderAssistant();
   renderAssistantPopup();
-  ["assistant-log", "assistant-popup-log"].forEach(function (id) {
-    const log = document.getElementById(id);
-    if (log) log.scrollTop = log.scrollHeight;
-  });
+  const log = document.getElementById("assistant-popup-log");
+  if (log) log.scrollTop = log.scrollHeight;
 }
 
-// Build the chat UI inside a container. Used by BOTH the AI Assistant
-// tab and the floating corner pop-up, so they always show the same chat.
+// Build the chat UI inside the floating corner pop-up. This is the
+// ONLY place the assistant lives — there is no menu button/section.
 function buildAssistantChat(card, idSuffix) {
   card.appendChild(el("h2", null, "🤖 AI Assistant"));
   card.appendChild(el("p", "explain",
@@ -3043,8 +3048,7 @@ function buildAssistantChat(card, idSuffix) {
   clearBtn.addEventListener("click", function () {
     assistantChat = [];
     assistantDraft = "";
-    renderAssistant();
-    renderAssistantPopup();
+      renderAssistantPopup();
   });
   clearRow.appendChild(clearBtn);
   card.appendChild(clearRow);
@@ -3122,15 +3126,6 @@ function buildAssistantChat(card, idSuffix) {
     "Chat is kept in memory only and is not saved. " +
     "Estimates are early guides, not official records."));
   }
-
-function renderAssistant() {
-  const root = document.getElementById("view-assistant");
-  if (!root) return;
-  clearNode(root);
-  const card = el("div", "card");
-  buildAssistantChat(card, "");
-  root.appendChild(card);
-}
 
 /* --- Floating AI button + pop-up panel (every screen) ---
    A round 🤖 button sits in the bottom-right corner. Tapping it opens
@@ -3229,7 +3224,6 @@ function renderAll() {
     ["dashboard", renderDashboard],
     ["history", renderHistory],
     ["report", renderReport],
-    ["assistant", renderAssistant],
     ["factors", renderFactors],
     ["settings", renderSettings]
   ];
@@ -3259,6 +3253,12 @@ if ("serviceWorker" in navigator &&
   });
 }
 
+// nav.js sends old #assistant links here to open the corner chat.
+window.EcoOpenAssistant = openAssistantPopup;
 initAssistantPopup();
 renderAll();
 if (window.EcoNav) window.EcoNav.showView(window.EcoNav.current(), { skipScroll: true });
+if (window.EcoAssistantHashRequested) {
+  window.EcoAssistantHashRequested = false;
+  openAssistantPopup();
+}
