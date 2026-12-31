@@ -313,7 +313,7 @@ like "carbon tracker", where large established apps rank first.
 | File | Purpose |
 | --- | --- |
 | `manifest.webmanifest` | App name, icons, colours, standalone display |
-| `service-worker.js` | Caches only the app shell for offline use; never user data. Bump `CACHE_VERSION` when shell files change |
+| `service-worker.js` | Caches only the app shell for offline use; never user data. Bump `CACHE_VERSION` when shell files change; the page reloads once when a new version takes over |
 | `icon-192.png`, `icon-512.png`, `apple-touch-icon.png` | Home-screen icons |
 | `privacy.html` | Privacy policy page (data stays on device, no tracking) |
 | `robots.txt`, `sitemap.xml` | Search-engine indexing |

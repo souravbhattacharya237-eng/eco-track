@@ -66,11 +66,24 @@
 
     // Let app.js refresh the content. If app.js failed to load,
     // the section still opens (it may just be empty).
+    // The yellow banner is ONLY for a real failure of the section
+    // being shown: EcoTrackRender() returns false for that, and a
+    // successful render (true, or no return value from an older
+    // cached app.js) clears any banner left by an earlier failure.
+    // Without the clear, one transient/stale-cache failure left the
+    // banner on screen forever even though everything then worked.
     if (typeof window.EcoTrackRender === "function") {
-      try { window.EcoTrackRender(); }
-      catch (error) { showNavError(); }
+      try {
+        if (window.EcoTrackRender() === false) showNavError();
+        else clearNavError();
+      } catch (error) { showNavError(); }
     }
     return name;
+  }
+
+  function clearNavError() {
+    var box = document.getElementById("nav-error");
+    if (box && box.parentNode) box.parentNode.removeChild(box);
   }
 
   function showNavError() {
@@ -147,6 +160,7 @@
   window.EcoNav = {
     showView: showView,
     current: function () { return current; },
-    showNavError: showNavError
+    showNavError: showNavError,
+    clearNavError: clearNavError
   };
 })();

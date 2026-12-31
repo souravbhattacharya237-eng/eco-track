@@ -3218,8 +3218,15 @@ function closeAssistantPopup() {
 
 function renderAll() {
   // Each section renders inside its own guard: if one section has a
-  // problem, the menu and the other sections keep working, and the
-  // user sees a plain message instead of a dead app.
+  // problem, the menu and the other sections keep working.
+  // The yellow "did not load fully" banner is shown ONLY when the
+  // section the user is actually looking at failed to render. A
+  // hidden section failing (e.g. one stale cached file after an
+  // update) must not leave a scary banner over a working screen;
+  // if the user opens that section, renderAll runs again and the
+  // banner appears then. A successful render of the visible
+  // section always clears any banner from an earlier failure.
+  // Returns true when the visible section rendered fine.
   var jobs = [
     ["dashboard", renderDashboard],
     ["history", renderHistory],
@@ -3228,12 +3235,24 @@ function renderAll() {
     ["settings", renderSettings]
   ];
   if (editingId === null) jobs.splice(1, 0, ["add", function () { renderAdd(null); }]);
-  var failed = false;
+  var failedViews = [];
   jobs.forEach(function (job) {
     try { job[1](); }
-    catch (error) { failed = true; }
+    catch (error) { failedViews.push(job[0]); }
   });
-  if (failed && window.EcoNav) window.EcoNav.showNavError();
+  var currentView = (window.EcoNav && typeof window.EcoNav.current === "function")
+    ? window.EcoNav.current() : "dashboard";
+  var currentOk = failedViews.indexOf(currentView) === -1;
+  if (window.EcoNav) {
+    if (currentOk) {
+      if (typeof window.EcoNav.clearNavError === "function") {
+        window.EcoNav.clearNavError();
+      }
+    } else if (typeof window.EcoNav.showNavError === "function") {
+      window.EcoNav.showNavError();
+    }
+  }
+  return currentOk;
 }
 
 // nav.js calls this after switching sections.
@@ -3242,12 +3261,32 @@ window.EcoTrackRender = renderAll;
 /* Register the service worker: caches ONLY the app shell (pages, styles,
    icons) so the installed app opens offline. It never touches user data.
    Wrapped in checks so the app still works where service workers are
-   unavailable (e.g. opening the file directly). */
+   unavailable (e.g. opening the file directly).
+
+   Update handling: the worker calls skipWaiting() + clients.claim(),
+   so a new version takes over straight away. When that happens the
+   page may still be running the OLD cached code, so reload ONCE to
+   pick up the fresh files (this stops stale-cache banners/buttons).
+   The guard + "had a controller already" check prevent a reload
+   loop and avoid reloading on the very first install. */
 if ("serviceWorker" in navigator &&
     (window.location.protocol === "https:" ||
      window.location.hostname === "localhost")) {
+  var hadController = !!navigator.serviceWorker.controller;
+  var reloadingForUpdate = false;
+  navigator.serviceWorker.addEventListener("controllerchange", function () {
+    if (!hadController || reloadingForUpdate) return;
+    reloadingForUpdate = true;
+    window.location.reload();
+  });
   window.addEventListener("load", function () {
-    navigator.serviceWorker.register("service-worker.js").catch(function () {
+    navigator.serviceWorker.register("service-worker.js").then(function (registration) {
+      // Ask the browser to check for a newer worker now, instead of
+      // waiting for its own schedule.
+      if (registration && typeof registration.update === "function") {
+        registration.update().catch(function () { /* offline is fine */ });
+      }
+    }).catch(function () {
       /* Offline install is a bonus; the app works without it. */
     });
   });

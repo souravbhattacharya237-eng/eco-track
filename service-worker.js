@@ -17,6 +17,10 @@
 "use strict";
 
 // Bump this version whenever the app shell files change.
+// v15: yellow "did not load fully" banner fix — it now shows only
+// when the visible section really fails and auto-clears on the next
+// successful render; page reloads once when a new worker takes over
+// (skipWaiting + clients.claim below), so stale-cache mixes heal.
 // v14: AI Assistant top menu button/section removed — corner robot
 // pop-up only. Menu: Home, Settings, Add activity, My activities,
 // Report, How we calculate. Old #assistant links open Home + pop-up.
@@ -29,7 +33,7 @@
 // v6: chart shows last 12 months + Years view (Year 1, 2, 3...).
 // v5: nav fix — nav.js added; app.js/index/styles now network-first so
 // phones never mix a new page with an old cached script (dead buttons).
-const CACHE_VERSION = "eco-track-v14";
+const CACHE_VERSION = "eco-track-v15";
 
 // The complete list of files that may be cached. Nothing else is cached.
 const APP_SHELL = [
