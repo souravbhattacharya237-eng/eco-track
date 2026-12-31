@@ -89,10 +89,11 @@ const CONFIG = {
   */
   factorVersion: "pilot-1.0",
   factorSourceNote:
-    "Pilot estimate set v1.0 (Dec 2026). Electricity: approximate India grid average. " +
-    "Transport/water/waste: approximate published averages. Review against CEA / " +
-    "DEFRA / IPCC sources before any production or public claim.",
-  uncertaintyNote: "Pilot estimate, roughly ±30–50%. Use for trends, not certification.",
+    "Where the numbers come from: early estimate set v1.0 (Dec 2026). " +
+    "Electricity uses an average for India. Travel, water and waste use " +
+    "published averages. They will be checked against official sources " +
+    "(CEA, DEFRA, IPCC) before any public claim.",
+  uncertaintyNote: "This is an early estimate — the real number may be about 30–50% higher or lower. Use it to see if you are improving, not as an official record.",
 
   factors: {
     // category: electricity — unit: kWh
@@ -212,7 +213,7 @@ function newId() {
 const CATEGORIES = ["electricity", "transport", "water", "waste"];
 const CATEGORY_LABELS = {
   electricity: "Electricity",
-  transport: "Transport",
+  transport: "Travel",
   water: "Water",
   waste: "Waste"
 };
@@ -460,7 +461,7 @@ function recommendations(monthKey) {
   const totals = monthTotals(monthKey);
   const tips = [];
   if (totals.recordCount === 0) {
-    tips.push("Log your first activity — a meter reading, a trip, water use, or waste — to see your impact drivers.");
+    tips.push("Add your first activity — electricity, a trip, water or waste — and we will show what matters most for you.");
     return tips;
   }
   // Top driver first
@@ -473,13 +474,13 @@ function recommendations(monthKey) {
   });
   if (topCategory && totals.carbonKg > 0) {
     const share = Math.round((topCarbon / totals.carbonKg) * 100);
-    tips.push(CATEGORY_LABELS[topCategory] + " is your biggest driver this month (" +
-      share + "% of logged carbon). Small cuts there matter most.");
+    tips.push(CATEGORY_LABELS[topCategory] + " is your biggest source of carbon this month (" +
+      share + "% of your total). Small savings there will help the most.");
   }
   if (totals.byCategory.electricity.count === 0) {
-    tips.push("No electricity logged yet — add a meter reading or bill for a fuller picture.");
+    tips.push("No electricity added yet. Add your meter reading or bill to see the full picture.");
   } else if (totals.byCategory.electricity.quantity > 300) {
-    tips.push("Electricity use is above 300 kWh this month. Check cooling, water heating and standby loads first.");
+    tips.push("You used more than 300 units of electricity this month. First check fans and AC, water heating, and things left on standby.");
   }
   const carKm = state.activities
     .filter(function (a) {
@@ -488,7 +489,7 @@ function recommendations(monthKey) {
     })
     .reduce(function (sum, a) { return sum + a.quantity; }, 0);
   if (carKm > 500) {
-    tips.push("You logged " + formatNumber(carKm, 0) + " km by car. Shifting some trips to bus, train or bicycle cuts this directly.");
+    tips.push("You travelled " + formatNumber(carKm, 0) + " km by car. Taking a bus, train or bicycle for some trips will cut this a lot.");
   }
   const landfillKg = state.activities
     .filter(function (a) {
@@ -496,15 +497,15 @@ function recommendations(monthKey) {
     })
     .reduce(function (sum, a) { return sum + a.quantity; }, 0);
   if (landfillKg > 0) {
-    tips.push(formatNumber(landfillKg, 1) + " kg went to landfill/mixed waste. Segregating plastic, paper and food waste lowers this fast. Check local acceptance rules before assuming recyclability.");
+    tips.push(formatNumber(landfillKg, 1) + " kg went into mixed rubbish. Keeping plastic, paper and food waste separate will lower this quickly. Please check what your local service accepts for recycling.");
   }
   if (totals.byCategory.water.count === 0) {
-    tips.push("No water use logged yet — even a weekly estimate helps spot leaks and waste.");
+    tips.push("No water added yet. Even a weekly guess helps you spot leaks and waste.");
   }
   const estimated = activitiesInMonth(monthKey)
     .filter(function (a) { return !CONFIG.sources[a.source].measured; }).length;
   if (estimated > 0 && estimated === totals.recordCount) {
-    tips.push("All records this month are estimates. One meter reading or bill makes your trend much more trustworthy.");
+    tips.push("Everything this month is a guess. One meter reading or bill will make your numbers much more trustworthy.");
   }
   return tips.slice(0, 4);
 }
@@ -782,9 +783,8 @@ function renderLocationCard() {
   if (location) {
     card.appendChild(el("div", "location-place", place || "Coordinates saved"));
     card.appendChild(el("p", "muted",
-      "Your readings and calculations below are for " +
-      (place || "this location") + ". Pilot factors are still estimates — " +
-      "see the Factors tab for sources and limits."));
+      "Your numbers below are for " + (place || "this place") +
+      ". They are early estimates — see “How we calculate” for details."));
     const details = [
       "Coordinates: " + formatCoordinate(location.latitude) + ", " +
         formatCoordinate(location.longitude)
@@ -795,14 +795,14 @@ function renderLocationCard() {
     details.push("last tracked " + formatLocationTime(location.updatedAt));
     card.appendChild(el("p", "muted", details.join(" · ")));
   } else {
-    card.appendChild(el("div", "location-place", "Location not set"));
+    card.appendChild(el("div", "location-place", "Your place is not set yet"));
     card.appendChild(el("p", "muted", profilePlace
-      ? "Your readings below currently use your profile place: " + profilePlace +
-        ". Tap “Use my location” so the app shows readings for where you " +
-        "actually are, or edit the place manually in Settings."
-      : "Tap “Use my location” and allow permission, and the app will show " +
-        "your readings for your own place. Or type your country and region " +
-        "manually in Settings."));
+      ? "Right now, your numbers below use this place: " + profilePlace +
+        ". Tap “Use my location” so the app uses where you really are, " +
+        "or change the place yourself in Settings."
+      : "Tap “Use my location” and allow permission. The app will show " +
+        "your place, and your numbers will be for where you stay. " +
+        "Or type your country and region yourself in Settings."));
   }
 
   // Plain consent notice, always shown before the buttons so every user
@@ -843,11 +843,12 @@ function renderLocationCard() {
    7. DASHBOARD
    ===================================================================== */
 
-function metricCard(label, valueText, subText) {
-  const card = el("div", "card");
+function metricCard(label, valueText, subText, explainText) {
+  const card = el("div", "card metric-card");
   card.appendChild(el("div", "label", label));
+  if (explainText) card.appendChild(el("p", "explain", explainText));
   if (valueText === null) {
-    card.appendChild(el("p", "empty", "Not enough data yet."));
+    card.appendChild(el("p", "empty", "Nothing added yet."));
     card.appendChild(el("p", "muted", subText));
   } else {
     const metric = el("div", "metric");
@@ -870,7 +871,7 @@ function renderDashboard() {
   hero.appendChild(el("h2", null, name ? "Hello, " + name : "Welcome to ECO TRACK"));
   const readingsPlace = readingsPlaceLabel();
   hero.appendChild(el("p", "muted",
-    "Your environmental impact for " + monthLabel(monthKey) +
+    "Your impact on nature in " + monthLabel(monthKey) +
     (readingsPlace ? " · " + readingsPlace : " · location not set") +
     " · household of " + state.profile.householdSize));
   const heroButtons = el("div", "btn-row");
@@ -884,8 +885,31 @@ function renderDashboard() {
     setupBtn.addEventListener("click", function () { showView("settings"); });
     heroButtons.appendChild(setupBtn);
   }
+  hero.appendChild(el("p", "hero-sub",
+    "Add your electricity, travel, water and waste. ECO TRACK shows " +
+    "your impact in simple numbers and suggests easy next steps."));
   hero.appendChild(heroButtons);
   root.appendChild(hero);
+
+  // First-time guide: three simple steps, always visible on Home.
+  const guide = el("div", "card guide-card");
+  guide.appendChild(el("h3", null, "How it works — 3 easy steps"));
+  const steps = el("ol", "guide-steps");
+  [
+    ["1", "Set your place", "Tap “Use my location” below, or type your place in Settings."],
+    ["2", "Add activity", "Add electricity, travel, water or waste. It takes under a minute."],
+    ["3", "See your impact", "See your numbers, your Eco Score and easy ways to improve."]
+  ].forEach(function (step) {
+    const item = el("li", "guide-step");
+    item.appendChild(el("span", "guide-num", step[0]));
+    const text = el("div");
+    text.appendChild(el("div", "record-title", step[1]));
+    text.appendChild(el("div", "muted", step[2]));
+    item.appendChild(text);
+    steps.appendChild(item);
+  });
+  guide.appendChild(steps);
+  root.appendChild(guide);
 
   // Location card: shows which place the readings below are for.
   root.appendChild(renderLocationCard());
@@ -893,47 +917,55 @@ function renderDashboard() {
   // Indicator cards
   const grid = el("div", "grid grid-4");
   const has = function (c) { return totals.byCategory[c].count > 0; };
-  grid.appendChild(metricCard("Carbon (logged)",
+  grid.appendChild(metricCard("🌍 Carbon",
     totals.recordCount ? formatNumber(totals.carbonKg, 1) + " kgCO₂e" : null,
     totals.recordCount
-      ? "Pilot factors " + CONFIG.factorVersion + ". " + CONFIG.uncertaintyNote
-      : "Log an activity to see your carbon estimate."));
-  grid.appendChild(metricCard("Electricity",
+      ? "Estimated with pilot factors " + CONFIG.factorVersion + ". " + CONFIG.uncertaintyNote
+      : "Add one activity below and your carbon number will appear here.",
+    "Carbon means the warming gases from what you use. Lower is better."));
+  grid.appendChild(metricCard("⚡ Electricity",
     has("electricity") ? formatNumber(totals.byCategory.electricity.quantity, 0) + " kWh" : null,
     has("electricity")
-      ? formatNumber(totals.byCategory.electricity.carbonKg, 1) + " kgCO₂e this month"
-      : "Add a meter reading or bill."));
-  grid.appendChild(metricCard("Water",
+      ? "About " + formatNumber(totals.byCategory.electricity.carbonKg, 1) + " kgCO₂e this month"
+      : "Add the units from your meter or electricity bill.",
+    "Electricity you used at home this month, in units (kWh)."));
+  grid.appendChild(metricCard("💧 Water",
     has("water") ? formatNumber(totals.byCategory.water.quantity, 0) + " litres" : null,
     has("water")
-      ? formatNumber(totals.byCategory.water.quantity / state.profile.householdSize, 0) + " litres per person"
-      : "Log meter readings or estimates."));
-  grid.appendChild(metricCard("Waste",
+      ? "About " + formatNumber(totals.byCategory.water.quantity / state.profile.householdSize, 0) + " litres for each person"
+      : "Add your water meter reading, or your best guess.",
+    "Water you used this month. Saving water helps your area."));
+  grid.appendChild(metricCard("🗑️ Waste",
     has("waste") ? formatNumber(totals.byCategory.waste.quantity, 1) + " kg" : null,
     has("waste")
-      ? formatNumber(totals.byCategory.waste.carbonKg, 1) + " kgCO₂e this month"
-      : "Log waste by material and stream."));
+      ? "About " + formatNumber(totals.byCategory.waste.carbonKg, 1) + " kgCO₂e this month"
+      : "Add waste you threw away, recycled or composted.",
+    "Rubbish and recycling from your home this month."));
   root.appendChild(grid);
 
   // ECO SCORE
   const scoreCard = el("div", "card");
-  scoreCard.appendChild(el("div", "label", "ECO SCORE"));
+  scoreCard.appendChild(el("div", "label", "⭐ Eco Score"));
+  scoreCard.appendChild(el("p", "explain",
+    "One simple score out of 100 for this month. Higher is better. " +
+    "It is a guide only — always check the numbers above too."));
   const score = ecoScore(monthKey);
   if (score === null) {
-    scoreCard.appendChild(el("p", "empty", "Insufficient data for a score."));
+    scoreCard.appendChild(el("p", "empty", "Not enough added yet for a score."));
     scoreCard.appendChild(el("p", "muted",
-      "Log at least " + CONFIG.ecoScore.minRecordsThisMonth + " activities across " +
-      CONFIG.ecoScore.minCategoriesThisMonth + " categories this month. " +
-      "Missing data is never scored as zero impact or a perfect result."));
+      "Add at least " + CONFIG.ecoScore.minRecordsThisMonth + " activities in " +
+      CONFIG.ecoScore.minCategoriesThisMonth + " different types this month " +
+      "(for example electricity, travel and waste). If something is missing, " +
+      "we do not guess — we wait for your real numbers."));
   } else {
     const row = el("div", "score-ring");
     row.appendChild(el("div", "score-num", String(score.score)));
     const detail = el("div");
     detail.appendChild(el("p", null,
-      formatNumber(score.perPersonKg, 1) + " kgCO₂e per person this month (logged activities)."));
+      formatNumber(score.perPersonKg, 1) + " kgCO₂e for each person this month, from what you added."));
     detail.appendChild(el("p", "muted",
-      "Engagement summary only — not a scientific metric or certification. " +
-      "Always read it with the indicators above."));
+      "A simple guide to help you improve — not an official certificate. " +
+      "Always check the numbers above too."));
     row.appendChild(detail);
     scoreCard.appendChild(row);
   }
@@ -941,7 +973,10 @@ function renderDashboard() {
 
   // Monthly trend — last 6 months, pure CSS bars
   const trendCard = el("div", "card");
-  trendCard.appendChild(el("h3", null, "Carbon trend — last 6 months (kgCO₂e)"));
+  trendCard.appendChild(el("h3", null, "📈 Your carbon — last 6 months"));
+  trendCard.appendChild(el("p", "explain",
+    "Each bar is one month. Shorter bars are better. " +
+    "Months with nothing added show a dash."));
   const months = [];
   const now = new Date();
   for (let i = 5; i >= 0; i--) {
@@ -967,7 +1002,9 @@ function renderDashboard() {
 
   // Next actions (grounded in logged data only)
   const tipsCard = el("div", "card");
-  tipsCard.appendChild(el("h3", null, "Next best actions"));
+  tipsCard.appendChild(el("h3", null, "💡 Easy next steps for you"));
+  tipsCard.appendChild(el("p", "explain",
+    "Simple ideas based only on what you added in this app."));
   const list = el("ul", "tight");
   recommendations(monthKey).forEach(function (tip) {
     list.appendChild(el("li", null, tip));
@@ -1018,7 +1055,7 @@ function renderAdd(prefill) {
 
   const card = el("div", "card");
   card.appendChild(el("h2", null, editing ? "Edit activity" : "Add activity"));
-  card.appendChild(el("p", "muted", "Takes about 15–30 seconds. You will see the calculation before saving."));
+  card.appendChild(el("p", "muted", "Pick a type, type the amount, then save. You will see the result before saving. It takes under a minute."));
 
   const message = el("div");
   card.appendChild(message);
@@ -1048,7 +1085,7 @@ function renderAdd(prefill) {
         return { value: key, label: CONFIG.factors.transport[key].label };
       }),
       editing ? editing.subtype : "car_petrol");
-    form.appendChild(field("Transport mode", subtypeSelect));
+    form.appendChild(field("How did you travel?", subtypeSelect, "Pick the vehicle or way you travelled."));
   }
   if (addCategory === "waste") {
     subtypeSelect = makeSelect("f-subtype",
@@ -1056,8 +1093,8 @@ function renderAdd(prefill) {
         return { value: key, label: CONFIG.factors.waste[key].label };
       }),
       editing ? editing.subtype : "landfill");
-    form.appendChild(field("Handling stream", subtypeSelect,
-      "Recyclability depends on local collection and facility acceptance — check local rules."));
+    form.appendChild(field("Where did the waste go?", subtypeSelect,
+      "Pick what happened to it. Recycling rules are different in each place — please check your local rules."));
   }
 
   // Waste material
@@ -1066,7 +1103,7 @@ function renderAdd(prefill) {
     materialSelect = makeSelect("f-material",
       CONFIG.wasteMaterials.map(function (m) { return { value: m, label: m }; }),
       editing ? editing.material : "Plastic");
-    form.appendChild(field("Material", materialSelect));
+    form.appendChild(field("What is it made of?", materialSelect, "For example plastic, paper or food waste."));
   }
 
   // Quantity
@@ -1078,11 +1115,11 @@ function renderAdd(prefill) {
   quantityInput.step = "any";
   quantityInput.inputMode = "decimal";
   quantityInput.required = true;
-  form.appendChild(field("Quantity (" + unit + ")", quantityInput,
-    addCategory === "electricity" ? "From your meter or electricity bill." :
-    addCategory === "transport" ? "Distance travelled." :
-    addCategory === "water" ? "Litres used (1 cubic metre = 1000 litres)." :
-    "Weight of waste in kilograms."));
+  form.appendChild(field("How much? (" + unit + ")", quantityInput,
+    addCategory === "electricity" ? "Type the units (kWh) from your meter or electricity bill. Example: 245" :
+    addCategory === "transport" ? "Type how far you travelled, in kilometres. Example: 12" :
+    addCategory === "water" ? "Type litres of water used. 1 cubic metre = 1000 litres. Example: 3000" :
+    "Type the weight in kilograms. Example: 2.5"));
 
   // Item count (waste only, optional)
   let itemsInput = null;
@@ -1093,13 +1130,13 @@ function renderAdd(prefill) {
     itemsInput.max = String(CONFIG.limits.itemsMax);
     itemsInput.step = "1";
     itemsInput.inputMode = "numeric";
-    form.appendChild(field("Item count (optional)", itemsInput, "Example: 12 bottles."));
+    form.appendChild(field("How many items? (optional)", itemsInput, "Example: 12 bottles. You can leave this empty."));
   }
 
   // Date
   const dateInput = makeInput("f-date", "date", editing ? editing.date : todayISO());
   dateInput.required = true;
-  form.appendChild(field("Date", dateInput));
+  form.appendChild(field("Which day?", dateInput, "The day this happened."));
 
   // Source
   const sourceSelect = makeSelect("f-source",
@@ -1107,16 +1144,16 @@ function renderAdd(prefill) {
       return { value: key, label: CONFIG.sources[key].label };
     }),
     editing ? editing.source : "manual");
-  form.appendChild(field("How was this measured?", sourceSelect,
-    "Meter/bill counts as measured. Estimate/manual counts as estimated."));
+  form.appendChild(field("How do you know this number?", sourceSelect,
+    "Meter or bill means exact. Estimate means your best guess. Both are okay — we label them honestly."));
 
   // Note (plain text only, length-limited)
   const noteInput = document.createElement("textarea");
   noteInput.id = "f-note";
   noteInput.maxLength = CONFIG.limits.noteMaxLength;
   noteInput.value = editing ? editing.note : "";
-  form.appendChild(field("Note (optional)", noteInput,
-    "Plain text, max " + CONFIG.limits.noteMaxLength + " characters."));
+  form.appendChild(field("Add a note (optional)", noteInput,
+    "Anything you want to remember. Max " + CONFIG.limits.noteMaxLength + " characters."));
 
   // Live calculation preview
   const preview = el("div", "preview");
@@ -1139,15 +1176,15 @@ function renderAdd(prefill) {
   function updatePreview() {
     clearNode(preview);
     const draft = currentDraft();
-    preview.appendChild(el("div", "label", "Calculation preview"));
+    preview.appendChild(el("div", "label", "👀 Your result — check before saving"));
     if (!isFinite(draft.quantity) || draft.quantity <= 0) {
-      preview.appendChild(el("p", "muted", "Enter a quantity to see the estimate."));
+      preview.appendChild(el("p", "muted", "Type how much above, and your result will appear here."));
       return;
     }
     const result = calculate(draft);
     if (!result) {
       preview.appendChild(el("p", "muted",
-        "No reviewed factor is available for this selection — it will be saved without a carbon estimate."));
+        "We do not have a trusted number for this choice yet, so we will save it without a carbon number. We never make up numbers."));
       return;
     }
     const metric = el("div", "metric");
@@ -1157,7 +1194,7 @@ function renderAdd(prefill) {
       formatNumber(draft.quantity, 2) + " " + unit + " × " + result.factor.factor +
       " kgCO₂e/" + result.factor.unit + " · " + result.factor.label +
       " · factor " + CONFIG.factorVersion + " · " +
-      (result.measured ? "measured" : "estimated") + ". " + CONFIG.uncertaintyNote));
+      (result.measured ? "exact number" : "your guess") + ". " + CONFIG.uncertaintyNote));
   }
 
   [quantityInput, dateInput, sourceSelect, subtypeSelect, materialSelect, itemsInput]
@@ -1190,9 +1227,14 @@ function renderAdd(prefill) {
     const draft = currentDraft();
     const clean = validateActivity(draft);
     if (!clean || clean.quantity <= 0) {
+      const problems = [];
+      if (!isFinite(draft.quantity) || draft.quantity <= 0) {
+        problems.push("type how much — it must be a number above 0");
+      }
+      if (!draft.date) problems.push("pick the day");
+      if (problems.length === 0) problems.push("check every box and pick from the lists");
       message.appendChild(el("div", "error",
-        "Please check the form: quantity must be above 0, date must be valid, " +
-        "and all selections must be from the lists."));
+        "Almost there — please " + problems.join(", and ") + ", then save again."));
       return;
     }
     if (editing) {
@@ -1201,14 +1243,14 @@ function renderAdd(prefill) {
       editingId = null;
     } else {
       if (state.activities.length >= CONFIG.maxRecords) {
-        message.appendChild(el("div", "error", "Record limit reached. Export and delete old data first."));
+        message.appendChild(el("div", "error", "You have reached the storage limit. Please export a backup in Settings and delete old entries first."));
         return;
       }
       state.activities.push(clean);
     }
     if (!saveState()) {
       message.appendChild(el("div", "error",
-        "Could not save — browser storage may be full or blocked. Export your data from Settings."));
+        "Sorry, we could not save. Your phone or browser storage may be full or blocked. Please export a backup in Settings, then try again."));
       return;
     }
     renderAll();
@@ -1237,7 +1279,9 @@ function renderHistory() {
   const root = document.getElementById("view-history");
   clearNode(root);
   const card = el("div", "card");
-  card.appendChild(el("h2", null, "Activity history"));
+  card.appendChild(el("h2", null, "📋 Everything you added"));
+  card.appendChild(el("p", "explain",
+    "All your saved activities, newest first. You can change or delete any of them."));
 
   const filterSelect = makeSelect("h-filter",
     [{ value: "all", label: "All categories" }].concat(
@@ -1247,7 +1291,7 @@ function renderHistory() {
     historyFilter = filterSelect.value;
     renderHistory();
   });
-  card.appendChild(field("Filter by category", filterSelect));
+  card.appendChild(field("Show only", filterSelect, "Pick one type, or show everything."));
 
   const records = state.activities
     .filter(function (a) { return historyFilter === "all" || a.category === historyFilter; })
@@ -1255,7 +1299,7 @@ function renderHistory() {
     .sort(function (a, b) { return b.date.localeCompare(a.date); });
 
   if (records.length === 0) {
-    card.appendChild(el("p", "empty", "No activities here yet."));
+    card.appendChild(el("p", "empty", "Nothing here yet. Add your first activity and it will appear here."));
     const addBtn = el("button", "btn", "＋ Add your first activity");
     addBtn.type = "button";
     addBtn.addEventListener("click", function () { showView("add"); });
@@ -1275,7 +1319,7 @@ function renderHistory() {
     if (result) detail += " · " + formatNumber(result.kgCO2e, 2) + " kgCO₂e";
     main.appendChild(el("div", "muted", detail));
     const badge = el("span", "badge" + (result && result.measured ? "" : " badge-est"),
-      CONFIG.sources[activity.source].label + (result && result.measured ? " · measured" : " · estimated"));
+      CONFIG.sources[activity.source].label + (result && result.measured ? " · exact" : " · your guess"));
     main.appendChild(badge);
     if (activity.note) main.appendChild(el("div", "muted", activity.note));
     row.appendChild(main);
@@ -1292,7 +1336,7 @@ function renderHistory() {
     const deleteBtn = el("button", "btn btn-danger btn-small", "Delete");
     deleteBtn.type = "button";
     deleteBtn.addEventListener("click", function () {
-      if (window.confirm("Delete this activity? This cannot be undone.")) {
+      if (window.confirm("Delete this activity? You cannot undo this.")) {
         state.activities = state.activities.filter(function (a) { return a.id !== activity.id; });
         saveState();
         renderAll();
@@ -1372,7 +1416,10 @@ function renderReport() {
   const root = document.getElementById("view-report");
   clearNode(root);
   const card = el("div", "card");
-  card.appendChild(el("h2", null, "Monthly report"));
+  card.appendChild(el("h2", null, "📄 Monthly report"));
+  card.appendChild(el("p", "explain",
+    "A simple summary of one month. You can download it as a CSV file " +
+    "to open in Excel or share it."));
 
   const monthInput = makeInput("r-month", "month", reportMonth);
   monthInput.addEventListener("change", function () {
@@ -1381,16 +1428,16 @@ function renderReport() {
       renderReport();
     }
   });
-  card.appendChild(field("Reporting month", monthInput));
+  card.appendChild(field("Pick a month", monthInput));
 
   const totals = monthTotals(reportMonth);
   if (totals.recordCount === 0) {
-    card.appendChild(el("p", "empty", "No activities logged in " + monthLabel(reportMonth) + "."));
+    card.appendChild(el("p", "empty", "Nothing was added in " + monthLabel(reportMonth) + " yet. Add an activity for that month and the report will appear here."));
   } else {
     const scroll = el("div", "table-scroll");
     const table = document.createElement("table");
     const head = document.createElement("tr");
-    ["Indicator", "Quantity", "Carbon"].forEach(function (text) {
+    ["Type", "How much", "Carbon"].forEach(function (text) {
       head.appendChild(el("th", null, text));
     });
     table.appendChild(head);
@@ -1400,15 +1447,15 @@ function renderReport() {
       row.appendChild(el("td", null, CATEGORY_LABELS[category]));
       row.appendChild(el("td", null, bucket.count
         ? formatNumber(bucket.quantity, 1) + " " + unitFor(category)
-        : "not enough data"));
+        : "nothing added"));
       row.appendChild(el("td", null, bucket.count
         ? formatNumber(bucket.carbonKg, 1) + " kgCO₂e"
         : "—"));
       table.appendChild(row);
     });
     const totalRow = document.createElement("tr");
-    totalRow.appendChild(el("td", null, "Total logged carbon"));
-    totalRow.appendChild(el("td", null, totals.recordCount + " records"));
+    totalRow.appendChild(el("td", null, "Total carbon"));
+    totalRow.appendChild(el("td", null, totals.recordCount + " activities"));
     totalRow.appendChild(el("td", null, formatNumber(totals.carbonKg, 1) + " kgCO₂e"));
     table.appendChild(totalRow);
     scroll.appendChild(table);
@@ -1416,13 +1463,14 @@ function renderReport() {
   }
 
   card.appendChild(el("p", "muted",
-    "Scope: logged activities only. Method: deterministic pilot factors " +
-    CONFIG.factorVersion + ". " + CONFIG.factorSourceNote + " " + CONFIG.uncertaintyNote +
-    " Exclusions: food, purchases, heating fuels and anything not logged. " +
-    "Not a certified inventory, assurance statement, or compliance determination."));
+    "What this covers: only what you added in the app. Numbers use pilot " +
+    "factors " + CONFIG.factorVersion + " (early estimates). " +
+    CONFIG.factorSourceNote + " " + CONFIG.uncertaintyNote +
+    " Not included: food, shopping, heating fuel and anything you did not add. " +
+    "This is a helpful guide, not an official certificate."));
 
   const buttons = el("div", "btn-row");
-  const csvBtn = el("button", "btn", "Download CSV report");
+  const csvBtn = el("button", "btn", "⬇ Download report (CSV)");
   csvBtn.type = "button";
   csvBtn.addEventListener("click", function () {
     downloadFile("eco-track-" + reportMonth + ".csv",
@@ -1441,18 +1489,22 @@ function renderFactors() {
   const root = document.getElementById("view-factors");
   clearNode(root);
   const card = el("div", "card");
-  card.appendChild(el("h2", null, "Factor registry"));
+  card.appendChild(el("h2", null, "🔢 How we calculate"));
+  card.appendChild(el("p", "explain",
+    "A “factor” is the number we multiply by. Example: 1 unit of " +
+    "electricity × 0.716 = 0.716 kg of carbon. This page shows every " +
+    "factor we use, so nothing is hidden."));
   card.appendChild(el("p", "muted",
-    "Every result in ECO TRACK shows its factor, version and measured/estimated " +
-    "label. Missing factors produce an explicit unavailable result — never a " +
-    "fabricated estimate. Current set: " + CONFIG.factorVersion + "."));
+    "Every result shows which factor we used and whether your number was " +
+    "exact or a guess. If we have no trusted factor, we say so — we never " +
+    "make up a number. Current factor set: " + CONFIG.factorVersion + "."));
   card.appendChild(el("p", "muted", CONFIG.factorSourceNote));
   card.appendChild(el("p", "muted", CONFIG.uncertaintyNote));
 
   const scroll = el("div", "table-scroll");
   const table = document.createElement("table");
   const head = document.createElement("tr");
-  ["Activity", "Unit", "kgCO₂e per unit", "Version"].forEach(function (text) {
+  ["Activity", "Unit", "Carbon per unit (kgCO₂e)", "Version"].forEach(function (text) {
     head.appendChild(el("th", null, text));
   });
   table.appendChild(head);
@@ -1478,8 +1530,8 @@ function renderFactors() {
   scroll.appendChild(table);
   card.appendChild(scroll);
   card.appendChild(el("p", "muted",
-    "To change a factor, edit the CONFIG block at the top of app.js and bump " +
-    "factorVersion. See README.md → How to edit."));
+    "Want to change a factor? Edit the CONFIG block at the top of app.js " +
+    "and change factorVersion. See README.md → How to edit."));
   root.appendChild(card);
 }
 
@@ -1493,7 +1545,10 @@ function renderSettings() {
 
   // Profile / onboarding
   const profileCard = el("div", "card");
-  profileCard.appendChild(el("h2", null, "Profile & onboarding"));
+  profileCard.appendChild(el("h2", null, "👤 About you"));
+  profileCard.appendChild(el("p", "explain",
+    "Your name and place help the app show readings for where you stay. " +
+    "Everything stays on this device."));
   const profileMessage = el("div");
   profileCard.appendChild(profileMessage);
   const profileForm = document.createElement("form");
@@ -1507,26 +1562,25 @@ function renderSettings() {
   const countryInput = makeInput("s-country", "text", state.profile.country);
   countryInput.maxLength = CONFIG.limits.placeMaxLength;
   profileForm.appendChild(field("Country", countryInput,
-    "Manual fallback if you do not use location. Pilot factors are tuned " +
-    "for India; elsewhere treat calculations as rough until regional " +
-    "factors are reviewed."));
+    "Type this yourself if you do not use location. Our early numbers fit " +
+    "India best; in other countries, treat results as a rough guide."));
 
   const regionInput = makeInput("s-region", "text", state.profile.region);
   regionInput.maxLength = CONFIG.limits.placeMaxLength;
-  profileForm.appendChild(field("State / region", regionInput));
+  profileForm.appendChild(field("State / region", regionInput, "Example: West Bengal, or your state or province."));
 
   const householdInput = makeInput("s-household", "number", String(state.profile.householdSize));
   householdInput.min = String(CONFIG.limits.householdMin);
   householdInput.max = String(CONFIG.limits.householdMax);
   householdInput.step = "1";
-  profileForm.appendChild(field("Household size (people)", householdInput,
-    "Used for per-person figures."));
+  profileForm.appendChild(field("How many people live in your home?", householdInput,
+    "We use this to show numbers for each person."));
 
   const unitsSelect = makeSelect("s-units", [
     { value: "metric", label: "Metric (kWh, km, litres, kg)" },
-    { value: "imperial", label: "Imperial (display preference only in MVP)" }
+    { value: "imperial", label: "Imperial (saved as your choice; numbers still show metric for now)" }
   ], state.profile.units);
-  profileForm.appendChild(field("Preferred units", unitsSelect));
+  profileForm.appendChild(field("Units you prefer", unitsSelect));
 
   const saveProfileBtn = el("button", "btn", "Save profile");
   saveProfileBtn.type = "submit";
@@ -1545,10 +1599,10 @@ function renderSettings() {
       units: unitsSelect.value
     });
     if (saveState()) {
-      profileMessage.appendChild(el("div", "success", "Profile saved on this device."));
+      profileMessage.appendChild(el("div", "success", "Saved. Your details stay on this device."));
       renderDashboard();
     } else {
-      profileMessage.appendChild(el("div", "error", "Could not save. Browser storage may be blocked."));
+      profileMessage.appendChild(el("div", "error", "Sorry, we could not save. Your browser may be blocking storage."));
     }
   });
   profileCard.appendChild(profileForm);
@@ -1557,12 +1611,12 @@ function renderSettings() {
   // Consent toggles (stored locally; the only network use is the optional
   // location place-name lookup described on the Home location card)
   const consentCard = el("div", "card");
-  consentCard.appendChild(el("h2", null, "Privacy & consent"));
+  consentCard.appendChild(el("h2", null, "🔒 Your privacy choices"));
   consentCard.appendChild(el("p", "muted",
-    "This MVP has no accounts and no server. Your data stays in this browser; " +
-    "the only exception is the one OpenStreetMap place-name lookup when you " +
-    "tap \u201cUse my location\u201d on Home. These preferences are stored only " +
-    "so a future version can honour them."));
+    "There is no account and no server. Your data stays in this browser. " +
+    "The only exception: one place-name lookup to OpenStreetMap when you " +
+    "tap \u201cUse my location\u201d on Home. These choices are saved on this " +
+    "device for a future version."));
 
   function consentRow(key, title, description) {
     const row = el("div", "switch-row");
@@ -1589,16 +1643,20 @@ function renderSettings() {
 
   // Data export / import / delete
   const dataCard = el("div", "card");
-  dataCard.appendChild(el("h2", null, "Your data"));
+  dataCard.appendChild(el("h2", null, "💾 Your saved data"));
+  dataCard.appendChild(el("p", "explain",
+    "Download a backup to keep your data safe, bring a backup back, " +
+    "or delete everything."));
   const dataMessage = el("div");
   dataCard.appendChild(dataMessage);
   dataCard.appendChild(el("p", "muted",
-    state.activities.length + " activities stored on this device. " +
-    "Export regularly — clearing browser data deletes them."));
+    state.activities.length + " activities are saved on this device. " +
+    "Please download a backup now and then — clearing your browser " +
+    "data will delete them."));
 
   const dataButtons = el("div", "btn-row");
 
-  const exportBtn = el("button", "btn btn-ghost", "Export all data (JSON)");
+  const exportBtn = el("button", "btn btn-ghost", "⬇ Download backup");
   exportBtn.type = "button";
   exportBtn.addEventListener("click", function () {
     downloadFile("eco-track-backup-" + todayISO() + ".json",
@@ -1606,7 +1664,7 @@ function renderSettings() {
   });
   dataButtons.appendChild(exportBtn);
 
-  const importLabel = el("label", "btn btn-ghost", "Import backup (JSON)");
+  const importLabel = el("label", "btn btn-ghost", "⬆ Bring back a backup");
   importLabel.htmlFor = "s-import";
   const importInput = document.createElement("input");
   importInput.id = "s-import";
@@ -1618,7 +1676,7 @@ function renderSettings() {
     const file = importInput.files && importInput.files[0];
     if (!file) return;
     if (file.size > CONFIG.maxImportBytes) {
-      dataMessage.appendChild(el("div", "error", "File too large (max 1 MB). Import cancelled."));
+      dataMessage.appendChild(el("div", "error", "That file is too big (max 1 MB). Nothing was changed."));
       return;
     }
     const reader = new FileReader();
@@ -1626,18 +1684,18 @@ function renderSettings() {
       const imported = parseState(String(reader.result || ""));
       if (!imported) {
         dataMessage.appendChild(el("div", "error",
-          "That file is not a valid ECO TRACK backup. Nothing was changed."));
+          "That file is not an ECO TRACK backup. Nothing was changed."));
         return;
       }
-      if (!window.confirm("Replace current data with this backup (" +
+      if (!window.confirm("Replace everything here with this backup (" +
           imported.activities.length + " activities)?")) return;
       state = imported;
       saveState();
       renderAll();
-      dataMessage.appendChild(el("div", "success", "Backup imported."));
+      dataMessage.appendChild(el("div", "success", "Backup restored. Welcome back!"));
     };
     reader.onerror = function () {
-      dataMessage.appendChild(el("div", "error", "Could not read that file."));
+      dataMessage.appendChild(el("div", "error", "Sorry, we could not read that file."));
     };
     reader.readAsText(file);
   });
@@ -1647,8 +1705,8 @@ function renderSettings() {
   const deleteBtn = el("button", "btn btn-danger", "Delete all my data");
   deleteBtn.type = "button";
   deleteBtn.addEventListener("click", function () {
-    if (!window.confirm("Delete ALL ECO TRACK data on this device? Export first if unsure.")) return;
-    if (!window.confirm("Really delete everything? This cannot be undone.")) return;
+    if (!window.confirm("Delete ALL ECO TRACK data on this device? Download a backup first if you are unsure.")) return;
+    if (!window.confirm("Are you sure? This cannot be undone.")) return;
     state = emptyState();
     try { window.localStorage.removeItem(CONFIG.storageKey); } catch (error) { /* ignore */ }
     renderAll();
@@ -1661,7 +1719,7 @@ function renderSettings() {
 
   // Install app (PWA): free home-screen install, no app store needed
   const installCard = el("div", "card");
-  installCard.appendChild(el("h2", null, "Install ECO TRACK app"));
+  installCard.appendChild(el("h2", null, "📱 Put ECO TRACK on your home screen"));
   const alreadyInstalled =
     window.matchMedia("(display-mode: standalone)").matches ||
     window.navigator.standalone === true;
@@ -1709,7 +1767,7 @@ function renderSettings() {
 
   // Security note
   const securityCard = el("div", "card");
-  securityCard.appendChild(el("h2", null, "Security & privacy"));
+  securityCard.appendChild(el("h2", null, "🛡️ Safety and privacy"));
   const points = [
     "No accounts, no server, no tracking. Data stays in this browser; the only " +
       "network request is the optional OpenStreetMap place-name lookup after you " +

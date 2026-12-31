@@ -29,9 +29,15 @@ your coordinates are sent once to OpenStreetMap to look up the place name
   never continuously or in the background, never asked on load.
   “Turn off location tracking” stops it and clears the stored location;
   manual country/region in Settings is the fallback.
-- Dashboard: carbon, electricity, water and waste indicator cards with
-  "not enough data" states, ECO SCORE with insufficient-data handling,
-  6-month carbon trend chart, top impact driver and next best actions.
+- Plain language everywhere, with a **3-step guide** on Home
+  (1 Set your place → 2 Add activity → 3 See your impact) and a one-line
+  explanation on every card, so anyone can use it without training.
+- Attractive interface: layered soft green/teal/sky gradient background
+  (CSS only, no images), glass cards, rounded corners, clear hierarchy,
+  mobile-first, respects reduced-motion settings.
+- Dashboard: carbon, electricity, water and waste cards with friendly
+  empty states, Eco Score (with honest "not enough added yet" handling),
+  6-month carbon chart, and easy next steps from your own data.
 - Add Activity in ~15–30 seconds: electricity (kWh), transport (mode + km),
   water (litres), waste (material + kg/items + handling stream), date, and
   source (meter / bill / estimate / manual), with a live calculation preview.
@@ -40,7 +46,7 @@ your coordinates are sent once to OpenStreetMap to look up the place name
 - History with category filter, edit and delete.
 - Monthly report with CSV export (scope, method, assumptions, limitations
   included; spreadsheet formula-injection safe).
-- Factor registry view for full transparency.
+- "How we calculate" view showing every factor, for full transparency.
 - Recommendations grounded only in your logged data — no invented factors.
 - Settings: consent toggles, JSON export/import backup, delete all data.
 
@@ -110,6 +116,12 @@ the `wasteMaterials` list.
 
 Open `styles.css`. The first block (`:root`) defines every colour, e.g.
 `--green: #0e7a4d;`. Change the hex values there; the whole app follows.
+The attractive background is layered CSS gradients: the page wash is on
+`body`, the soft coloured glows are `body::before`, and the faint rings
+are `body::after` — no image files, so it stays fast and private.
+Cards are soft white "glass" with blur, rounded corners and gentle
+shadows. Keep text dark on light cards so everyone can read it easily,
+and keep the `prefers-reduced-motion` block at the bottom.
 
 ### Change headings and wording
 
