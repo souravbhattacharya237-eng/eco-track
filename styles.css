@@ -284,3 +284,10 @@ ul.tight li{margin:5px 0}
 .assistant-popup .assistant-log{max-height:38vh}
 @media (max-width:560px){.assistant-popup{left:12px;right:12px;width:auto}}
 @media (prefers-reduced-motion:reduce){.assistant-fab:hover{transform:none}}
+
+/* My activities: month / year / all controls */
+.history-toggle{margin:0 0 14px}
+.history-toggle .btn{min-height:44px}
+.history-nav{margin:-4px 0 14px}
+.history-summary{font-weight:700;color:var(--green-dark);background:var(--green-soft);border:1px solid var(--green-mid);border-radius:13px;padding:11px 14px}
+.history-date{margin:18px 0 2px;font-size:15px;color:var(--green-dark)}

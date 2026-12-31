@@ -45,7 +45,15 @@ your coordinates are sent once to OpenStreetMap to look up the place name
   source (meter / bill / estimate / manual), with a live calculation preview.
 - Deterministic calculations with clearly-labelled pilot factors. Every result
   shows its factor, factor version, and measured vs estimated label.
-- History with category filter, edit and delete.
+- **My activities by month or year:** tap **Month**, **Year** or **All**
+  at the top. Month view starts on the current month — pick any month
+  or use Previous/Next month; Year view starts on the current year —
+  pick any year or use Previous/Next year. Only activities added in
+  that month/year are shown, grouped by date, with a summary line
+  ("Showing X activities in Dec 2026 · total carbon Y kgCO₂e").
+  Category filter and search work inside the chosen time, and a newly
+  saved activity opens straight away in its month. Edit and delete
+  work as before.
 - Monthly report with **graphical statistics** from your own results:
   totals cards (electricity / travel / water / waste, per person),
   carbon-share donut and bars, biggest source, 12-month trend chart,

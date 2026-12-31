@@ -363,7 +363,11 @@ function loadState() {
 let state = loadState();
 let editingId = null;        // activity id being edited, or null
 let addCategory = "electricity";
-let historyFilter = "all";
+let historyFilter = "all";   // category: "all" or one category
+let historyView = "month";   // "month", "year" or "all"
+let historyMonth = monthKeyOf(todayISO()); // "2026-12", starts on this month
+let historyYear = Number(todayISO().slice(0, 4)); // starts on this year
+let historySearch = "";      // words typed in the search box
 let reportMonth = monthKeyOf(todayISO());
 let chartPeriod = "months"; // "months" = last 12 months, "years" = one bar per year
 
@@ -1378,6 +1382,11 @@ function renderAdd(prefill) {
         "Sorry, we could not save. Your phone or browser storage may be full or blocked. Please export a backup in Settings, then try again."));
       return;
     }
+    // Show the saved activity straight away: open My activities on
+    // the month (and year) of the day the user picked.
+    historyView = "month";
+    historyMonth = monthKeyOf(clean.date);
+    historyYear = Number(clean.date.slice(0, 4));
     renderAll();
     showView("history");
   });
@@ -1387,7 +1396,7 @@ function renderAdd(prefill) {
 }
 
 /* =====================================================================
-   9. HISTORY (filter, edit, delete)
+   9. MY ACTIVITIES (month / year / all, search, filter, edit, delete)
    ===================================================================== */
 
 function activityTitle(activity) {
@@ -1400,14 +1409,131 @@ function activityTitle(activity) {
   return CATEGORY_LABELS[activity.category];
 }
 
-function renderHistory() {
+// Move a month key ("2026-12") forward/back, e.g. shiftMonthKey("2026-12", 1) = "2027-01".
+function shiftMonthKey(monthKey, step) {
+  const parts = monthKey.split("-");
+  const total = Number(parts[0]) * 12 + (Number(parts[1]) - 1) + step;
+  const year = Math.floor(total / 12);
+  const month = String((total % 12) + 1).padStart(2, "0");
+  return year + "-" + month;
+}
+
+// "2026-12-31" -> "31 Dec 2026" (plain, friendly date heading).
+function dateLabel(dateISO) {
+  const names = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  const parts = dateISO.split("-");
+  return Number(parts[2]) + " " + names[Number(parts[1]) - 1] + " " + parts[0];
+}
+
+// Does one activity belong in the chosen month / year / all view,
+// category and search words? Pure function, easy to test.
+function activityMatchesHistory(activity, view, monthKey, year, category, query, titleText) {
+  if (view === "month" && monthKeyOf(activity.date) !== monthKey) return false;
+  if (view === "year" && Number(activity.date.slice(0, 4)) !== year) return false;
+  if (category !== "all" && activity.category !== category) return false;
+  const words = String(query || "").trim().toLowerCase();
+  if (words) {
+    const haystack = (titleText + " " + CATEGORY_LABELS[activity.category] + " " +
+      activity.date + " " + (activity.note || "")).toLowerCase();
+    if (haystack.indexOf(words) === -1) return false;
+  }
+  return true;
+}
+
+// Plain words for the chosen period, e.g. "Dec 2026", "2026", "all time".
+function historyPeriodLabel() {
+  if (historyView === "month") return monthLabel(historyMonth);
+  if (historyView === "year") return String(historyYear);
+  return "all time";
+}
+
+function renderHistory(keepSearchFocus) {
   const root = document.getElementById("view-history");
   clearNode(root);
   const card = el("div", "card");
-  card.appendChild(el("h2", null, "📋 Everything you added"));
+  card.appendChild(el("h2", null, "📋 My activities"));
   card.appendChild(el("p", "explain",
-    "All your saved activities, newest first. You can change or delete any of them."));
+    "See what you added in one month, one full year, or all time. " +
+    "Pick below — only activities from that time are shown."));
 
+  /* --- Month / Year / All toggle --- */
+  const toggle = el("div", "btn-row history-toggle");
+  toggle.setAttribute("role", "group");
+  toggle.setAttribute("aria-label", "Choose month, year or all activities");
+  [["month", "📅 Month"], ["year", "🗓️ Year"], ["all", "∞ All"]].forEach(function (pair) {
+    const btn = el("button",
+      "btn btn-small" + (historyView === pair[0] ? "" : " btn-ghost"), pair[1]);
+    btn.type = "button";
+    btn.setAttribute("aria-pressed", historyView === pair[0] ? "true" : "false");
+    btn.addEventListener("click", function () {
+      historyView = pair[0];
+      renderHistory();
+    });
+    toggle.appendChild(btn);
+  });
+  card.appendChild(toggle);
+
+  /* --- Month picker + previous/next (month view) --- */
+  if (historyView === "month") {
+    const monthInput = makeInput("h-month", "month", historyMonth);
+    monthInput.addEventListener("change", function () {
+      if (/^\d{4}-\d{2}$/.test(monthInput.value)) {
+        historyMonth = monthInput.value;
+        historyYear = Number(monthInput.value.slice(0, 4));
+        renderHistory();
+      }
+    });
+    card.appendChild(field("Which month?", monthInput,
+      "Tap to pick any month. You will see only what you added in that month."));
+    const nav = el("div", "btn-row history-nav");
+    const prev = el("button", "btn btn-ghost btn-small", "◀ Previous month");
+    prev.type = "button";
+    prev.addEventListener("click", function () {
+      historyMonth = shiftMonthKey(historyMonth, -1);
+      historyYear = Number(historyMonth.slice(0, 4));
+      renderHistory();
+    });
+    const next = el("button", "btn btn-ghost btn-small", "Next month ▶");
+    next.type = "button";
+    next.addEventListener("click", function () {
+      historyMonth = shiftMonthKey(historyMonth, 1);
+      historyYear = Number(historyMonth.slice(0, 4));
+      renderHistory();
+    });
+    nav.appendChild(prev);
+    nav.appendChild(next);
+    card.appendChild(nav);
+  }
+
+  /* --- Year picker + previous/next (year view) --- */
+  if (historyView === "year") {
+    const years = {};
+    years[historyYear] = true;
+    years[Number(todayISO().slice(0, 4))] = true;
+    state.activities.forEach(function (a) { years[Number(a.date.slice(0, 4))] = true; });
+    const yearOptions = Object.keys(years).map(Number)
+      .sort(function (a, b) { return b - a; })
+      .map(function (y) { return { value: String(y), label: String(y) }; });
+    const yearSelect = makeSelect("h-year", yearOptions, String(historyYear));
+    yearSelect.addEventListener("change", function () {
+      historyYear = Number(yearSelect.value);
+      renderHistory();
+    });
+    card.appendChild(field("Which year?", yearSelect,
+      "Pick any year. You will see everything you added in that full year."));
+    const nav = el("div", "btn-row history-nav");
+    const prev = el("button", "btn btn-ghost btn-small", "◀ Previous year");
+    prev.type = "button";
+    prev.addEventListener("click", function () { historyYear -= 1; renderHistory(); });
+    const next = el("button", "btn btn-ghost btn-small", "Next year ▶");
+    next.type = "button";
+    next.addEventListener("click", function () { historyYear += 1; renderHistory(); });
+    nav.appendChild(prev);
+    nav.appendChild(next);
+    card.appendChild(nav);
+  }
+
+  /* --- Category filter + search (kept) --- */
   const filterSelect = makeSelect("h-filter",
     [{ value: "all", label: "All categories" }].concat(
       CATEGORIES.map(function (c) { return { value: c, label: CATEGORY_LABELS[c] }; })),
@@ -1418,14 +1544,39 @@ function renderHistory() {
   });
   card.appendChild(field("Show only", filterSelect, "Pick one type, or show everything."));
 
+  const searchInput = makeInput("h-search", "search", historySearch);
+  searchInput.placeholder = "Example: electricity, plastic, bill";
+  searchInput.maxLength = 80;
+  searchInput.addEventListener("input", function () {
+    historySearch = searchInput.value;
+    renderHistory(true); // keep typing focus in the search box
+  });
+  card.appendChild(field("Search", searchInput, "Type a word to find an activity quickly."));
+
+  /* --- Filtered records, newest first --- */
   const records = state.activities
-    .filter(function (a) { return historyFilter === "all" || a.category === historyFilter; })
+    .filter(function (a) {
+      return activityMatchesHistory(a, historyView, historyMonth, historyYear,
+        historyFilter, historySearch, activityTitle(a));
+    })
     .slice()
     .sort(function (a, b) { return b.date.localeCompare(a.date); });
 
+  const totals = totalsForActivities(records);
+  const summary = el("p", "history-summary",
+    "Showing " + records.length + (records.length === 1 ? " activity" : " activities") +
+    (historyView === "all" ? " from all time" : " in " + historyPeriodLabel()) +
+    " · total carbon " + formatNumber(totals.carbonKg, 2) + " kgCO₂e");
+  summary.setAttribute("aria-live", "polite");
+  card.appendChild(summary);
+
   if (records.length === 0) {
-    card.appendChild(el("p", "empty", "Nothing here yet. Add your first activity and it will appear here."));
-    const addBtn = el("button", "btn", "＋ Add your first activity");
+    card.appendChild(el("p", "empty",
+      historySearch.trim()
+        ? "Nothing matches your search in " + historyPeriodLabel() + ". Try another word, or clear the search."
+        : "Nothing added in " + historyPeriodLabel() + " yet. " +
+          "When you add an activity for this time, it will appear here."));
+    const addBtn = el("button", "btn", "＋ Add activity");
     addBtn.type = "button";
     addBtn.addEventListener("click", function () { showView("add"); });
     const row = el("div", "btn-row");
@@ -1433,13 +1584,18 @@ function renderHistory() {
     card.appendChild(row);
   }
 
+  /* --- Grouped by date --- */
+  let lastDate = null;
   records.forEach(function (activity) {
+    if (activity.date !== lastDate) {
+      lastDate = activity.date;
+      card.appendChild(el("h3", "history-date", dateLabel(activity.date)));
+    }
     const result = calculate(activity);
     const row = el("div", "record");
     const main = el("div", "record-main");
     main.appendChild(el("div", "record-title", activityTitle(activity)));
-    let detail = activity.date + " · " + formatNumber(activity.quantity, 2) + " " +
-      unitFor(activity.category);
+    let detail = formatNumber(activity.quantity, 2) + " " + unitFor(activity.category);
     if (activity.items !== null) detail += " · " + activity.items + " items";
     if (result) detail += " · " + formatNumber(result.kgCO2e, 2) + " kgCO₂e";
     main.appendChild(el("div", "muted", detail));
@@ -1474,6 +1630,15 @@ function renderHistory() {
   });
 
   root.appendChild(card);
+
+  if (keepSearchFocus) {
+    const box = document.getElementById("h-search");
+    if (box) {
+      box.focus();
+      const end = box.value.length;
+      try { box.setSelectionRange(end, end); } catch (error) { /* search inputs may refuse */ }
+    }
+  }
 }
 
 /* =====================================================================
