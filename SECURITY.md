@@ -33,11 +33,15 @@ location is never requested on page load.
   `=`, `+`, `-` or `@` are neutralised, and standard CSV quoting is applied.
 - **Referrer policy:** `no-referrer`. No secrets or API keys exist in the
   client code — there is nothing to steal from the bundle.
-- **Location safeguards:** coordinates are requested only on an explicit
-  button tap, validated for range before storage, displayed rounded to
-  3 decimals, sent only to the one Nominatim endpoint above with a
-  timeout/abort, and the response fields are type- and length-checked and
-  rendered with `textContent` only. “Clear location” removes them.
+- **Location safeguards:** the card always shows “Location tracking:
+  OFF” until the user taps “Use my location” and grants permission,
+  then “ON”. Coordinates are requested only on that explicit tap —
+  never continuously or in the background — validated for range before
+  storage, displayed rounded to 3 decimals with the last tracked time,
+  sent only to the one Nominatim endpoint above with a timeout/abort,
+  and the response fields are type- and length-checked and rendered
+  with `textContent` only. “Turn off location tracking” stops it and
+  removes the stored location.
 - **Delete/export controls:** users can export all data as JSON and delete
   everything from the device at any time (Settings → Your data).
 

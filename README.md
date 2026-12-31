@@ -21,10 +21,13 @@ your coordinates are sent once to OpenStreetMap to look up the place name
 
 - Onboarding/profile: name, country, region, household size, preferred
   units — stored on-device. Country/region start empty (no assumed place).
-- **Location card on Home:** tap “Use my location”, allow permission, and
-  the app shows your city/region/country, coordinates (rounded to
-  3 decimals), accuracy and last-updated time, so readings are clearly
-  for your place. Never asked on load; “Clear location” removes it;
+- **Location card on Home:** always shows **“Location tracking: OFF”**
+  by default. Tap “Use my location”, allow permission, and the status
+  becomes **“Location tracking: ON”** with your city/region/country,
+  coordinates (rounded to 3 decimals), accuracy and last tracked time,
+  so readings are clearly for your place. Checked only when tapped —
+  never continuously or in the background, never asked on load.
+  “Turn off location tracking” stops it and clears the stored location;
   manual country/region in Settings is the fallback.
 - Dashboard: carbon, electricity, water and waste indicator cards with
   "not enough data" states, ECO SCORE with insufficient-data handling,
@@ -145,27 +148,36 @@ shell files, so installed apps download the new version.
 
 ## Location — readings for your place
 
-The Home screen has a **Your location** card. A new visitor sees
+The Home screen has a **Your location** card with an unmistakable status
+pill: **“Location tracking: OFF”** by default, so every user knows
+tracking is off until they choose it. A new visitor also sees
 “Location not set” — the app does not assume West Bengal, India, or
-anywhere else.
+anywhere else. A plain notice above the button explains that ECO TRACK
+will track your location only if you tap the button and allow
+permission, that it shows your place and coordinates so readings are
+for where you stay, and that you can turn it off anytime.
 
 1. Tap **Use my location**. Your browser asks permission (the app never
-   asks on load). Refusing is fine — type country/region in Settings
-   instead.
+   asks on load, and never tracks continuously or in the background —
+   location is checked only at the moment you tap). Refusing is fine —
+   type country/region in Settings instead.
 2. With permission, the device provides coordinates, which are sent
    **once** to OpenStreetMap Nominatim
    (`https://nominatim.openstreetmap.org/reverse`) to get the
    city/region/country name. If that lookup fails, the coordinates are
    still saved and shown.
-3. The card then shows the place, coordinates rounded to 3 decimals,
-   accuracy in metres and when it was updated, and the dashboard states
+3. The status becomes **“Location tracking: ON”** and the card shows
+   the place, coordinates rounded to 3 decimals, accuracy in metres
+   and the last tracked time, and the dashboard states
    that readings/calculations are for that place. The profile
    country/region are updated to match. Note the pilot emission factors
    themselves are still the labelled pilot set (see Factors) — location
    names your place; it does not silently swap in unverified local factors.
-4. **Clear location** removes the stored coordinates/place from the
-   device. Location is stored only in local storage, with a timestamp,
-   and is included in JSON export/import like other app data.
+4. **Turn off location tracking** stops tracking, returns the status
+   to OFF immediately, and removes the stored coordinates/place from
+   the device. Location is stored only in local storage, with a
+   timestamp, and is included in JSON export/import like other app
+   data.
 
 Denied, unavailable and timeout cases each show a clear message with the
 manual Settings fallback. See `privacy.html` for the full explanation.

@@ -541,7 +541,12 @@ document.querySelectorAll(".tab").forEach(function (tab) {
    - Only then are the coordinates sent once to OpenStreetMap Nominatim
      (CONFIG.location.geocodeUrl) to get a city/region/country name.
    - The result is stored in localStorage on this device, with a
-     timestamp, and can be removed any time with "Clear location".
+     timestamp, and can be removed any time with
+     "Turn off location tracking".
+   - Transparency: the card always shows "Location tracking: OFF"
+     until the user taps the button and grants permission, then "ON".
+     Location is checked ONLY when tapped — never continuously and
+     never in the background.
    - If anything fails, the user can type country/region in Settings.
    ===================================================================== */
 
@@ -644,11 +649,13 @@ function saveDetectedLocation(location, placeNameFound) {
       text: "Location found, but it could not be saved. Browser storage may be blocked." };
   } else if (placeNameFound && place) {
     locationMessage = { type: "success",
-      text: "Location set to " + place + ". Your readings below are for this place." };
+      text: "Location tracking is now ON. Location set to " + place +
+            ". Your readings below are for this place." };
   } else {
     locationMessage = { type: "success",
-      text: "Coordinates saved, but the place name could not be looked up. " +
-            "You can type your country/region in Settings." };
+      text: "Location tracking is now ON. Coordinates saved, but the place " +
+            "name could not be looked up. You can type your country/region " +
+            "in Settings." };
   }
   renderDashboard();
   renderSettings();   // profile fields now show the detected place
@@ -738,8 +745,9 @@ function clearLocation() {
   state.location = null;
   saveState();
   locationMessage = { type: "success",
-    text: "Location cleared from this device. Your manually entered " +
-          "country/region in Settings is unchanged." };
+    text: "Location tracking is now OFF. Your stored location was cleared " +
+          "from this device. Your manually entered country/region in " +
+          "Settings is unchanged." };
   renderDashboard();
   renderSettings();
 }
@@ -747,7 +755,18 @@ function clearLocation() {
 // The prominent Location card at the top of Home.
 function renderLocationCard() {
   const card = el("div", "card location-card");
-  card.appendChild(el("div", "label", "📍 Your location"));
+
+  // Unmistakable status: OFF until the user taps "Use my location" and
+  // grants permission; ON only while a location is stored.
+  const trackingOn = Boolean(state.location);
+  const header = el("div", "location-header");
+  header.appendChild(el("div", "label", "📍 Your location"));
+  const statusPill = el("span",
+    "location-status " + (trackingOn ? "is-on" : "is-off"),
+    trackingOn ? "Location tracking: ON" : "Location tracking: OFF");
+  statusPill.setAttribute("role", "status");
+  header.appendChild(statusPill);
+  card.appendChild(header);
 
   const message = el("div");
   message.setAttribute("aria-live", "polite");
@@ -773,7 +792,7 @@ function renderLocationCard() {
     if (location.accuracyMetres !== null) {
       details.push("accuracy ±" + formatNumber(location.accuracyMetres, 0) + " m");
     }
-    details.push("updated " + formatLocationTime(location.updatedAt));
+    details.push("last tracked " + formatLocationTime(location.updatedAt));
     card.appendChild(el("p", "muted", details.join(" · ")));
   } else {
     card.appendChild(el("div", "location-place", "Location not set"));
@@ -786,10 +805,17 @@ function renderLocationCard() {
         "manually in Settings."));
   }
 
-  card.appendChild(el("p", "muted",
-    "Privacy: your coordinates stay on this device. The only exception is " +
-    "one place-name lookup to OpenStreetMap when you tap the button. " +
-    "Nothing is asked when the app opens."));
+  // Plain consent notice, always shown before the buttons so every user
+  // knows exactly what will happen before they tap anything.
+  card.appendChild(el("p", "location-notice",
+    "ECO TRACK will track your location only if you tap this button and " +
+    "allow permission. It shows your place and coordinates in the app so " +
+    "readings are for where you stay. You can turn it off anytime with " +
+    "“Turn off location tracking”. Location is checked only when you tap " +
+    "the button — it is not tracked continuously or in the background. " +
+    "Your coordinates stay on this device; the only exception is one " +
+    "place-name lookup to OpenStreetMap when you tap the button. Nothing " +
+    "is asked when the app opens."));
 
   const buttons = el("div", "btn-row");
   const useBtn = el("button", "btn", location ? "Update my location" : "Use my location");
@@ -798,7 +824,7 @@ function renderLocationCard() {
   buttons.appendChild(useBtn);
 
   if (location) {
-    const clearBtn = el("button", "btn btn-ghost", "Clear location");
+    const clearBtn = el("button", "btn btn-ghost", "Turn off location tracking");
     clearBtn.type = "button";
     clearBtn.addEventListener("click", clearLocation);
     buttons.appendChild(clearBtn);

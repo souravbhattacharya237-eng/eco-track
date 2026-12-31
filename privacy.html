@@ -51,9 +51,16 @@
     We cannot see it. Apart from the one optional place-name lookup below,
     it never leaves your device.</p>
 
-    <h3>Location (optional, only with your permission)</h3>
+    <h3>Location tracking (optional, only with your permission)</h3>
+    <p>The Home location card always shows the status clearly:
+    <strong>“Location tracking: OFF”</strong> by default, and
+    <strong>“Location tracking: ON”</strong> only after you tap
+    “Use my location” and allow permission.</p>
     <ul class="tight">
-      <li>The app <strong>never asks for location when it opens</strong>.</li>
+      <li>The app <strong>never asks for location when it opens</strong>,
+      and it does <strong>not track you continuously or in the
+      background</strong>. Your location is checked only at the moment
+      you tap the button.</li>
       <li>Only when you tap <strong>“Use my location”</strong> on the Home
       screen does your browser ask your permission and provide coordinates.
       You can refuse; the app still works, and you can type your country
@@ -67,8 +74,13 @@
       <li>The coordinates and place name are then stored only on your
       device. Coordinates are displayed rounded to 3 decimal places
       (roughly a 100-metre area, not your exact address).</li>
-      <li>Remove it any time with <strong>“Clear location”</strong> on the
-      Home location card, or by deleting all data in Settings.</li>
+      <li>The card shows your place, coordinates and the
+      <strong>last tracked time</strong> while tracking is ON.</li>
+      <li>Turn it off any time with
+      <strong>“Turn off location tracking”</strong> on the Home location
+      card — this also clears the stored location from your device and
+      the status returns to OFF immediately. Deleting all data in
+      Settings does the same.</li>
     </ul>
 
     <h3>What we collect</h3>
@@ -94,8 +106,9 @@
       <li><strong>Export:</strong> Settings → Export all data (JSON) any time.</li>
       <li><strong>Delete:</strong> Settings → Delete all my data removes everything
       from this device. Clearing your browser/site data does the same.</li>
-      <li><strong>Location:</strong> Home → Clear location removes the stored
-      coordinates and place name from this device.</li>
+      <li><strong>Location tracking:</strong> Home → Turn off location
+      tracking stops it and removes the stored coordinates and place
+      name from this device.</li>
       <li>Anyone with access to your unlocked device/browser can see local data,
       so use a device lock.</li>
     </ul>
