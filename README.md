@@ -51,11 +51,12 @@ OpenStreetMap (see *Location* below).
 - Attractive interface: layered soft green/teal/sky gradient background
   (CSS only, no images), glass cards, rounded corners, clear hierarchy,
   mobile-first, respects reduced-motion settings.
-- Dashboard: carbon, electricity, water and waste cards with friendly
-  empty states, Eco Score (with honest "not enough added yet" handling),
-  carbon chart for the last 12 months (one full year; empty months show
-  a dash), with a Years button that shows one bar for each year of use
-  (Year 1, Year 2, Year 3...), and easy next steps from your own data.
+- **Simple Home:** only the welcome box (Add activity / Set up my
+  profile), the 3-step "How it works" guide, and the Your location
+  card with map. Nothing else on Home — carbon/electricity/water/waste
+  numbers, Eco Score, 12-month and year-by-year charts, graphical
+  statistics and easy next steps live in **Report** and the
+  **AI Assistant**.
 - Add Activity in ~15–30 seconds: electricity (kWh), transport (mode +
   km or miles), water (litres or US gallons), waste (material +
   kg or lb/items + handling stream), date, and
@@ -88,7 +89,7 @@ OpenStreetMap (see *Location* below).
   impact?", "How can I reduce?", "Show my month summary", "What should
   I add next?", "Explain Eco Score", tips per type) or type your own.
   Answers come only from what you added, using the same calculations as
-  Home/Report, with effort and expected direction for tips and the
+  Report, with effort and expected direction for tips and the
   uncertainty note. It never edits or deletes anything; the only action
   is a button you tap to open Add activity with a type pre-chosen.
   Chat history is kept in memory only (never saved) with a Clear chat
@@ -207,7 +208,7 @@ shell files, so installed apps download the new version.
    `frame-src https://www.openstreetmap.org` for the small map box shown
    only while location tracking is ON — keep them that narrow.
 3. **Test after editing:** open the app, add one activity of each type, check
-   the dashboard, history, report CSV and settings export still work. If the
+   Home, history, report CSV and settings export still work. If the
    page goes blank, undo your last change (GitHub keeps every version).
 
 ## Location — readings for your place

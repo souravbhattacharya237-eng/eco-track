@@ -405,7 +405,6 @@ let historyMonth = monthKeyOf(todayISO()); // "2026-12", starts on this month
 let historyYear = Number(todayISO().slice(0, 4)); // starts on this year
 let historySearch = "";      // words typed in the search box
 let reportMonth = monthKeyOf(todayISO());
-let chartPeriod = "months"; // "months" = last 12 months, "years" = one bar per year
 
 function saveState() {
   try {
@@ -607,7 +606,6 @@ function yearlyCarbon() {
 }
 
 function ecoScore(monthKey) {
-  const totals = monthTotals(monthKey);
   const categoriesUsed = CATEGORIES.filter(function (c) {
     return totals.byCategory[c].count > 0;
   }).length;
@@ -1132,7 +1130,6 @@ function renderDashboard() {
   const root = document.getElementById("view-dashboard");
   clearNode(root);
   const monthKey = monthKeyOf(todayISO());
-  const totals = monthTotals(monthKey);
   const name = state.profile.name;
 
   // Hero / onboarding prompt
@@ -1156,7 +1153,7 @@ function renderDashboard() {
   }
   hero.appendChild(el("p", "hero-sub",
     "Add your electricity, travel, water and waste. ECO TRACK shows " +
-    "your impact in simple numbers and suggests easy next steps."));
+    "your impact in simple numbers in Report, and the AI Assistant can guide you."));
   hero.appendChild(heroButtons);
   root.appendChild(hero);
 
@@ -1167,7 +1164,7 @@ function renderDashboard() {
   [
     ["1", "Set your place", "Tap “Use my location” below, or type your place in Settings."],
     ["2", "Add activity", "Add electricity, travel, water or waste. It takes under a minute."],
-    ["3", "See your impact", "See your numbers, your Eco Score and easy ways to improve."]
+    ["3", "See your impact", "Open Report to see your numbers, graphs and Eco Score."]
   ].forEach(function (step) {
     const item = el("li", "guide-step");
     item.appendChild(el("span", "guide-num", step[0]));
@@ -1180,171 +1177,12 @@ function renderDashboard() {
   guide.appendChild(steps);
   root.appendChild(guide);
 
-  // Location card: shows which place the readings below are for.
+  // Location card: shows your place and map when tracking is ON.
   root.appendChild(renderLocationCard());
 
-  // Indicator cards
-  const grid = el("div", "grid grid-4");
-  const has = function (c) { return totals.byCategory[c].count > 0; };
-  grid.appendChild(metricCard("🌍 Carbon",
-    totals.recordCount ? formatCarbon(totals.carbonKg, 1) : null,
-    totals.recordCount
-      ? "Estimated with pilot factors " + CONFIG.factorVersion + ". " + CONFIG.uncertaintyNote
-      : "Add one activity below and your carbon number will appear here.",
-    "Carbon means the warming gases from what you use. Lower is better."));
-  grid.appendChild(metricCard("⚡ Electricity",
-    has("electricity") ? formatNumber(totals.byCategory.electricity.quantity, 0) + " kWh" : null,
-    has("electricity")
-      ? "About " + formatCarbon(totals.byCategory.electricity.carbonKg, 1) + " this month"
-      : "Add the units from your meter or electricity bill.",
-    "Electricity you used at home this month, in units (kWh)."));
-  grid.appendChild(metricCard("💧 Water",
-    has("water") ? formatQuantityAuto("water", totals.byCategory.water.quantity) : null,
-    has("water")
-      ? "About " + formatQuantityAuto("water", totals.byCategory.water.quantity / state.profile.householdSize) + " for each person"
-      : "Add your water meter reading, or your best guess.",
-    "Water you used this month. Saving water helps your area."));
-  grid.appendChild(metricCard("🗑️ Waste",
-    has("waste") ? formatQuantity("waste", totals.byCategory.waste.quantity, 1) : null,
-    has("waste")
-      ? "About " + formatCarbon(totals.byCategory.waste.carbonKg, 1) + " this month"
-      : "Add waste you threw away, recycled or composted.",
-    "Rubbish and recycling from your home this month."));
-  root.appendChild(grid);
-
-  // ECO SCORE
-  const scoreCard = el("div", "card");
-  scoreCard.appendChild(el("div", "label", "⭐ Eco Score"));
-  scoreCard.appendChild(el("p", "explain",
-    "One simple score out of 100 for this month. Higher is better. " +
-    "It is a guide only — always check the numbers above too."));
-  const score = ecoScore(monthKey);
-  if (score === null) {
-    scoreCard.appendChild(el("p", "empty", "Not enough added yet for a score."));
-    scoreCard.appendChild(el("p", "muted",
-      "Add at least " + CONFIG.ecoScore.minRecordsThisMonth + " activities in " +
-      CONFIG.ecoScore.minCategoriesThisMonth + " different types this month " +
-      "(for example electricity, travel and waste). If something is missing, " +
-      "we do not guess — we wait for your real numbers."));
-  } else {
-    const row = el("div", "score-ring");
-    row.appendChild(el("div", "score-num", String(score.score)));
-    const detail = el("div");
-    detail.appendChild(el("p", null,
-      formatCarbon(score.perPersonKg, 1) + " for each person this month, from what you added."));
-    detail.appendChild(el("p", "muted",
-      "A simple guide to help you improve — not an official certificate. " +
-      "Always check the numbers above too."));
-    row.appendChild(detail);
-    scoreCard.appendChild(row);
-  }
-  root.appendChild(scoreCard);
-
-  // Carbon chart — last 12 months by default; "Years" shows one bar
-  // for each full year (Year 1, Year 2, Year 3...). Pure CSS bars.
-  const trendCard = el("div", "card");
-  const showingYears = chartPeriod === "years";
-  trendCard.appendChild(el("h3", null, showingYears
-    ? "📈 Your carbon — year by year"
-    : "📈 Your carbon — last 12 months"));
-  trendCard.appendChild(el("p", "explain", showingYears
-    ? "Each bar is one full year. Year 1 is the year you started. " +
-      "Shorter bars are better. Years with nothing added show a dash."
-    : "Each bar is one month, for the last 12 months — one full year. " +
-      "Shorter bars are better. Months with nothing added show a dash."));
-
-  // Period toggle: 12 months / Years
-  const toggle = el("div", "btn-row chart-toggle");
-  toggle.setAttribute("role", "group");
-  toggle.setAttribute("aria-label", "Choose chart period");
-  [["months", "12 months"], ["years", "Years"]].forEach(function (option) {
-    const btn = el("button",
-      "btn btn-small" + (chartPeriod === option[0] ? "" : " btn-ghost"),
-      option[1]);
-    btn.type = "button";
-    btn.setAttribute("aria-pressed", chartPeriod === option[0] ? "true" : "false");
-    btn.addEventListener("click", function () {
-      if (chartPeriod !== option[0]) {
-        chartPeriod = option[0];
-        renderDashboard();
-      }
-    });
-    toggle.appendChild(btn);
-  });
-  trendCard.appendChild(toggle);
-
-  // Build the bars for the chosen period.
-  let bars;
-  if (showingYears) {
-    bars = yearlyCarbon().map(function (y) {
-      return {
-        carbonKg: y.carbonKg,
-        label: String(y.year),
-        subLabel: "Year " + y.yearNumber,
-        aria: "Year " + y.yearNumber + " (" + y.year + "): " +
-          (y.recordCount ? formatCarbon(y.carbonKg, 1) : "nothing added")
-      };
-    });
-    if (!bars.length) {
-      trendCard.appendChild(el("p", "empty",
-        "Nothing added yet. Add your first activity and your first year will appear here."));
-    }
-  } else {
-    bars = last12Months().map(function (m) {
-      return {
-        carbonKg: m.carbonKg,
-        label: monthLabel(m.key).split(" ")[0],
-        subLabel: m.key.slice(0, 4),
-        aria: monthLabel(m.key) + ": " +
-          (m.recordCount ? formatCarbon(m.carbonKg, 1) : "nothing added")
-      };
-    });
-  }
-
-  if (bars.length) {
-    const maxCarbon = Math.max.apply(null,
-      bars.map(function (b) { return b.carbonKg; }).concat([1]));
-    const chart = el("div", "chart" + (bars.length > 12 ? " chart-many" : ""));
-    chart.setAttribute("role", "img");
-    chart.setAttribute("aria-label", showingYears
-      ? "Bar chart of logged carbon for each year: " +
-        bars.map(function (b) { return b.aria; }).join(", ")
-      : "Bar chart of monthly logged carbon for the last 12 months: " +
-        bars.map(function (b) { return b.aria; }).join(", "));
-    bars.forEach(function (b) {
-      const col = el("div", "bar-col");
-      col.title = b.aria;
-      col.appendChild(el("div", "bar-val",
-        b.carbonKg > 0 ? formatNumber(fromMetricCarbon(b.carbonKg), 0) : "—"));
-      const bar = el("div", "bar");
-      bar.style.height = Math.max(3, Math.round((b.carbonKg / maxCarbon) * 100)) + "px";
-      col.appendChild(bar);
-      col.appendChild(el("div", "bar-lab", b.label));
-      col.appendChild(el("div", "bar-sub", b.subLabel));
-      chart.appendChild(col);
-    });
-    trendCard.appendChild(chart);
-    trendCard.appendChild(el("p", "muted",
-      "Numbers on the bars are " + carbonUnit() + " (carbon). " +
-      (showingYears
-        ? "Keep using the app and a new bar appears for every year."
-        : "After a full year, tap Years to see one bar for each year.")));
-  }
-  root.appendChild(trendCard);
-
-  // Next actions (grounded in logged data only)
-  const tipsCard = el("div", "card");
-  tipsCard.appendChild(el("h3", null, "💡 Easy next steps for you"));
-  tipsCard.appendChild(el("p", "explain",
-    "Simple ideas based only on what you added in this app."));
-  const list = el("ul", "tight");
-  recommendations(monthKey).forEach(function (tip) {
-    list.appendChild(el("li", null, tip));
-  });
-  tipsCard.appendChild(list);
-  root.appendChild(tipsCard);
+  // Home stays simple by design: welcome, how it works, location/map only.
+  // Numbers, charts, Eco Score and next steps live in Report / AI Assistant.
 }
-
 /* =====================================================================
    8. ADD / EDIT ACTIVITY
    ===================================================================== */
@@ -3156,7 +2994,7 @@ function assistantAnswer(rawText) {
     if (/factor|calculate|formula|how.*(number|result|carbon)/.test(text)) return { text: "Every result is amount × factor. Example: 1 unit of electricity × 0.716 = 0.716 kgCO₂e" + (isImperial() ? " (about 1.58 lbCO₂e)" : "") + ". Open How we calculate to see every factor in your units and its version. Factors are early pilot estimates (" + CONFIG.factorVersion + "), never invented on the spot." + uncertainty, actions: [] };
     if (/offline|internet|without net/.test(text)) return { text: "Yes, ECO TRACK works offline after it has loaded once, especially if installed to your home screen. Your data is stored on this device. Only the optional place-name lookup and the small location map need internet, and only after you tap Use my location.", actions: [] };
     if (/household|family|people|per person/.test(text)) return { text: "Set household size in Settings (About you). Per-person numbers divide the household total by that many people, so homes of different sizes can compare fairly. Your household is currently " + stats.household + ".", actions: [] };
-    if (/chart|year|12 month|graph/.test(text)) return { text: "The Home chart shows the last 12 months — one full year. Tap Years to see one bar for each year of use: Year 1, Year 2, Year 3 and so on. Report has more pictures: donut, trend, records and Eco Score breakdown.", actions: [] };
+    if (/chart|year|12 month|graph/.test(text)) return { text: "Open Report to see the last 12 months — one full year — and year-by-year bars: Year 1, Year 2, Year 3 and so on. Report also has a donut, records and Eco Score breakdown.", actions: [] };
     if (/report|csv|download.*report/.test(text)) return { text: "Open Report for graphical statistics from your results — totals, biggest source, 12-month trend, year-by-year, best and highest month, Eco Score breakdown and completeness. You can also download a monthly CSV file there.", actions: [] };
     return { text: "Easy 3 steps: 1) Set your place on Home (optional). 2) Tap Add activity, pick Electricity, Travel, Water or Waste, type the amount and save — you see the result first. 3) See your impact on Home and Report, and ask me anytime with the 🤖 button. Tap a button below to start adding.", actions: [assistantAction(askedCategory || "electricity")] };
   }
