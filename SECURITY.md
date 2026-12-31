@@ -78,3 +78,11 @@ Please report security issues privately to the repository owner
 (Sourav Bhattacharya) via GitHub, rather than opening a public issue with
 exploit details. Include steps to reproduce and the affected file/section.
 You will receive an acknowledgement, and fixes will be credited if you wish.
+
+## Appearance / voice notes
+
+- `theme.js` only reads/writes the Light/Dark/Auto choice in
+  localStorage and sets `data-theme` before paint. No network use.
+- AI Assistant Pro voice input uses the browser's optional
+  SpeechRecognition only when the user taps 🎤; the browser may process
+  speech with its own service. The app itself sends no chat data.

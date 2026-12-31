@@ -17,6 +17,8 @@
 "use strict";
 
 // Bump this version whenever the app shell files change.
+// v16: full ownership pass — Light/Dark/Auto (theme.js), AI Assistant
+// Pro, quick add, favourites, goal, reminders, checklist; ecoScore fix.
 // v15: yellow "did not load fully" banner fix — it now shows only
 // when the visible section really fails and auto-clears on the next
 // successful render; page reloads once when a new worker takes over
@@ -33,13 +35,14 @@
 // v6: chart shows last 12 months + Years view (Year 1, 2, 3...).
 // v5: nav fix — nav.js added; app.js/index/styles now network-first so
 // phones never mix a new page with an old cached script (dead buttons).
-const CACHE_VERSION = "eco-track-v15";
+const CACHE_VERSION = "eco-track-v16";
 
 // The complete list of files that may be cached. Nothing else is cached.
 const APP_SHELL = [
   "./",
   "./index.html",
   "./styles.css",
+  "./theme.js",
   "./nav.js",
   "./app.js",
   "./manifest.webmanifest",
@@ -116,7 +119,7 @@ self.addEventListener("fetch", function (event) {
   // Code/page files: NETWORK FIRST, so an update reaches the phone on
   // the next open and versions never mix. Cache is only the offline
   // fallback. (Cache-first here caused stale-script dead buttons.)
-  const isCodeFile = /\/(index\.html|nav\.js|app\.js|styles\.css|service-worker\.js)$/.test(path);
+  const isCodeFile = /\/(index\.html|theme\.js|nav\.js|app\.js|styles\.css|service-worker\.js)$/.test(path);
   event.respondWith(
     caches.open(CACHE_VERSION).then(function (cache) {
       return cache.match(request).then(function (cached) {

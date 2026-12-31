@@ -1,1 +1,75 @@
-{"background_color":"#ffffff","categories":["utilities","lifestyle","productivity"],"description":"Measure. Understand. Improve. Track electricity, transport, water and waste, and see your environmental impact with transparent pilot calculations. Free, private, on-device.","display":"standalone","icons":[{"purpose":"any","sizes":"192x192","src":"icon-192.png","type":"image/png"},{"purpose":"any","sizes":"512x512","src":"icon-512.png","type":"image/png"},{"purpose":"maskable","sizes":"512x512","src":"icon-512.png","type":"image/png"}],"lang":"en","name":"ECO TRACK — Your Environmental Impact","orientation":"portrait","scope":".","short_name":"ECO TRACK","start_url":".","theme_color":"#0e7a4d"}
+{
+  "background_color": "#ffffff",
+  "categories": [
+    "utilities",
+    "lifestyle",
+    "productivity"
+  ],
+  "description": "Measure. Understand. Improve. Track electricity, transport, water and waste, and see your environmental impact with transparent pilot calculations. Free, private, on-device.",
+  "display": "standalone",
+  "icons": [
+    {
+      "purpose": "any",
+      "sizes": "192x192",
+      "src": "icon-192.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any",
+      "sizes": "512x512",
+      "src": "icon-512.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "maskable",
+      "sizes": "512x512",
+      "src": "icon-512.png",
+      "type": "image/png"
+    }
+  ],
+  "lang": "en",
+  "name": "ECO TRACK \u2014 Your Environmental Impact",
+  "orientation": "portrait",
+  "scope": ".",
+  "short_name": "ECO TRACK",
+  "start_url": ".",
+  "theme_color": "#0e7a4d",
+  "shortcuts": [
+    {
+      "name": "Quick add activity",
+      "short_name": "Add",
+      "url": "./#add",
+      "icons": [
+        {
+          "src": "icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "My report",
+      "short_name": "Report",
+      "url": "./#report",
+      "icons": [
+        {
+          "src": "icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Settings",
+      "short_name": "Settings",
+      "url": "./#settings",
+      "icons": [
+        {
+          "src": "icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
+}

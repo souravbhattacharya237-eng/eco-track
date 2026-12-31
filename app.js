@@ -56,8 +56,13 @@ const CONFIG = {
     country: "",
     region: "",
     householdSize: 1,
-    units: "metric"   // "metric" or "imperial" — chosen in Settings
+    units: "metric",  // "metric" or "imperial" — chosen in Settings
+    theme: "auto",    // "light", "dark" or "auto" — chosen in Settings
+    goalKgPerPersonMonth: null, // monthly carbon goal per person (kg, metric inside)
+    reminderTime: "19:00"       // daily reminder time (local, on-device only)
   },
+  themeStorageKey: "ecoTrack.theme", // read by theme.js before first paint
+  maxTemplates: 24,
 
   /*
     UNITS (metric / imperial)
@@ -259,7 +264,8 @@ function emptyState() {
     profile: Object.assign({}, CONFIG.defaultProfile),
     location: null,   // set only after the user taps "Use my location"
     consents: { reminders: false, anonymousStats: false },
-    activities: []
+    activities: [],
+    templates: []   // favourite repeat activities (no date; reused in one tap)
   };
 }
 
@@ -269,12 +275,16 @@ function validateActivity(raw) {
   if (CATEGORIES.indexOf(raw.category) === -1) return null;
 
   const quantity = Number(raw.quantity);
-  if (!isFinite(quantity) || quantity < 0 || quantity > CONFIG.limits.quantityMax) return null;
+  if (!isFinite(quantity) || quantity <= 0 || quantity > CONFIG.limits.quantityMax) return null;
 
   const date = String(raw.date || "");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
   const parsed = new Date(date + "T00:00:00");
-  if (isNaN(parsed.getTime())) return null;
+  // Reject impossible dates like 2026-02-31 (Date would roll them over).
+  if (isNaN(parsed.getTime()) ||
+      parsed.getFullYear() !== Number(date.slice(0, 4)) ||
+      parsed.getMonth() + 1 !== Number(date.slice(5, 7)) ||
+      parsed.getDate() !== Number(date.slice(8, 10))) return null;
 
   if (!Object.prototype.hasOwnProperty.call(CONFIG.sources, raw.source)) return null;
 
@@ -317,6 +327,22 @@ function validateActivity(raw) {
   };
 }
 
+// A favourite/template is an activity without a date, reused in one tap.
+// Reuses the activity checks (with a dummy valid date), then drops date/id.
+function validateTemplate(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const clean = validateActivity(Object.assign({}, raw, { date: "2026-01-01" }));
+  if (!clean) return null;
+  const name = String(raw.name || "").trim().slice(0, 60);
+  return {
+    id: String(raw.id || newId()).slice(0, 80),
+    name: name,
+    category: clean.category, subtype: clean.subtype, material: clean.material,
+    quantity: clean.quantity, items: clean.items,
+    source: clean.source, note: clean.note
+  };
+}
+
 function validateProfile(raw) {
   const profile = Object.assign({}, CONFIG.defaultProfile);
   if (!raw || typeof raw !== "object") return profile;
@@ -328,6 +354,12 @@ function validateProfile(raw) {
     profile.householdSize = size;
   }
   profile.units = raw.units === "imperial" ? "imperial" : "metric";
+  profile.theme = (raw.theme === "light" || raw.theme === "dark") ? raw.theme : "auto";
+  const goal = Number(raw.goalKgPerPersonMonth);
+  profile.goalKgPerPersonMonth =
+    (isFinite(goal) && goal > 0 && goal <= 100000) ? goal : null;
+  profile.reminderTime = /^([01]\d|2[0-3]):[0-5]\d$/.test(String(raw.reminderTime || ""))
+    ? String(raw.reminderTime) : "19:00";
   return profile;
 }
 
@@ -381,6 +413,13 @@ function parseState(jsonText) {
         seen[clean.id] = true;
         state.activities.push(clean);
       }
+    });
+  }
+  if (Array.isArray(raw.templates)) {
+    const seenT = {};
+    raw.templates.slice(0, CONFIG.maxTemplates).forEach(function (item) {
+      const clean = validateTemplate(item);
+      if (clean && !seenT[clean.id]) { seenT[clean.id] = true; state.templates.push(clean); }
     });
   }
   return state;
@@ -606,6 +645,7 @@ function yearlyCarbon() {
 }
 
 function ecoScore(monthKey) {
+  const totals = monthTotals(monthKey);
   const categoriesUsed = CATEGORIES.filter(function (c) {
     return totals.byCategory[c].count > 0;
   }).length;
@@ -676,6 +716,138 @@ function recommendations(monthKey) {
     tips.push("Everything this month is a guess. One meter reading or bill will make your numbers much more trustworthy.");
   }
   return tips.slice(0, 4);
+}
+
+
+/* =====================================================================
+   5b. QUICK ACCESS HELPERS — streak, goal, checklist, favourites,
+       reminders. All on-device, all from the user's own data.
+   ===================================================================== */
+
+// Logging streak: consecutive days (ending today, or yesterday if
+// today is not logged yet) with at least one activity added.
+function loggingStreak() {
+  const days = {};
+  state.activities.forEach(function (a) { days[a.date] = true; });
+  function isoDaysAgo(n) {
+    const d = new Date(); d.setDate(d.getDate() - n);
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") +
+      "-" + String(d.getDate()).padStart(2, "0");
+  }
+  let start = days[isoDaysAgo(0)] ? 0 : (days[isoDaysAgo(1)] ? 1 : null);
+  if (start === null) return { days: 0, loggedToday: false };
+  let count = 0;
+  while (days[isoDaysAgo(start + count)]) count++;
+  return { days: count, loggedToday: start === 0 };
+}
+
+// Monthly goal progress for a month. Goal is stored in kg per person
+// (metric inside, shown in the user's carbon unit). Null = no goal set.
+function goalProgress(monthKey) {
+  const goalKg = state.profile.goalKgPerPersonMonth;
+  if (!goalKg) return null;
+  const totals = monthTotals(monthKey);
+  const perPersonKg = totals.carbonKg / Math.max(1, state.profile.householdSize || 1);
+  return {
+    goalKg: goalKg, perPersonKg: perPersonKg,
+    pct: Math.round((perPersonKg / goalKg) * 100),
+    remainingKg: goalKg - perPersonKg,
+    met: perPersonKg <= goalKg, hasData: totals.recordCount > 0
+  };
+}
+
+// Suggested goal: 10% below this month's per-person carbon, rounded.
+// A suggestion only — the user chooses. Null when no data yet.
+function suggestedGoalKg(monthKey) {
+  const totals = monthTotals(monthKey);
+  if (!totals.recordCount || totals.carbonKg <= 0) return null;
+  const perPerson = totals.carbonKg / Math.max(1, state.profile.householdSize || 1);
+  return Math.max(1, Math.round(perPerson * 0.9));
+}
+
+// First-run checklist: what is done, what is next, where to tap.
+function onboardingChecklist() {
+  const monthKey = monthKeyOf(todayISO());
+  const totals = monthTotals(monthKey);
+  const typesUsed = CATEGORIES.filter(function (c) {
+    return totals.byCategory[c].count > 0;
+  }).length;
+  return [
+    { done: Boolean(state.profile.name), label: "Add your name and place",
+      view: "settings", action: "Open Settings" },
+    { done: Boolean(state.location || state.profile.country),
+      label: "Set your place (location or Settings)", view: "dashboard", action: "Set place" },
+    { done: state.activities.length > 0, label: "Add your first activity",
+      view: "add", action: "Add activity" },
+    { done: typesUsed >= 4, label: "Add all 4 types this month (" + typesUsed + " of 4)",
+      view: "add", action: "Add activity" },
+    { done: Boolean(state.profile.goalKgPerPersonMonth),
+      label: "Set a monthly carbon goal", view: "settings", action: "Set goal" }
+  ];
+}
+
+// Open Add activity with a type (and optionally a favourite) pre-chosen.
+function quickAdd(category, template) {
+  addCategory = CATEGORIES.indexOf(category) !== -1 ? category : "electricity";
+  editingId = null;
+  showView("add");
+  if (template) {
+    renderAdd({
+      id: "__template__", category: template.category, subtype: template.subtype,
+      material: template.material, quantity: template.quantity,
+      items: template.items, date: todayISO(),
+      source: template.source, note: template.note, fromTemplate: true
+    });
+  }
+}
+
+// Save an activity (or draft) as a favourite template. Returns message.
+function saveAsTemplate(activityLike) {
+  const clean = validateTemplate(activityLike);
+  if (!clean) return "Type a valid amount first, then save it as a favourite.";
+  const duplicate = state.templates.some(function (t) {
+    return t.category === clean.category && t.subtype === clean.subtype &&
+      t.material === clean.material && t.quantity === clean.quantity;
+  });
+  if (duplicate) return "This favourite is already saved — tap it in Add activity to reuse it.";
+  if (state.templates.length >= CONFIG.maxTemplates) {
+    return "Favourites are full (" + CONFIG.maxTemplates + "). Delete one in Add activity first.";
+  }
+  clean.name = activityTitle(clean) + " · " +
+    formatQuantityAuto(clean.category, clean.quantity);
+  state.templates.push(clean);
+  return saveState()
+    ? "⭐ Saved as favourite. Next time, tap it in Add activity — one tap, no typing."
+    : "Sorry, we could not save the favourite. Browser storage may be blocked.";
+}
+
+// Local reminder: no push server. While the app is open (and on open),
+// if the chosen time has passed and nothing was added today, remind
+// gently in the app, and with a browser notification only if the user
+// already allowed notifications. Checked every minute in section 13.
+let reminderShownDate = null;
+function reminderDue(now) {
+  if (!state.consents.reminders) return false;
+  const today = todayISO();
+  if (reminderShownDate === today) return false;
+  const parts = String(state.profile.reminderTime || "19:00").split(":");
+  const due = new Date(now || Date.now());
+  const at = new Date(due.getFullYear(), due.getMonth(), due.getDate(),
+    Number(parts[0]), Number(parts[1]), 0);
+  if (due < at) return false;
+  return !state.activities.some(function (a) { return a.date === today; });
+}
+function checkReminder() {
+  if (!reminderDue()) return;
+  reminderShownDate = todayISO();
+  if ("Notification" in window && Notification.permission === "granted") {
+    try {
+      new Notification("ECO TRACK", {
+        body: "A gentle reminder: add today's electricity, travel, water or waste."
+      });
+    } catch (error) { /* in-app banner below still shows */ }
+  }
+  renderDashboard();
 }
 
 /* =====================================================================
@@ -1163,8 +1335,65 @@ function renderDashboard() {
   }
   hero.appendChild(el("p", "hero-sub",
     "Add your electricity, travel, water and waste. ECO TRACK shows " +
-    "your impact in simple numbers in Report, and the AI Assistant can guide you."));
+    "your impact in simple numbers in Report, and the AI Assistant Pro can guide you."));
   hero.appendChild(heroButtons);
+
+  // Quick add: one tap straight to the right form (part of welcome box).
+  hero.appendChild(el("p", "hero-quick-label", "⚡ Quick add — one tap:"));
+  const quickRow = el("div", "quick-row");
+  [["electricity", "⚡ Electricity"], ["transport", "🚌 Travel"],
+   ["water", "💧 Water"], ["waste", "🗑️ Waste"]].forEach(function (pair) {
+    const btn = el("button", "quick-btn", pair[1]);
+    btn.type = "button";
+    btn.addEventListener("click", function () { quickAdd(pair[0]); });
+    quickRow.appendChild(btn);
+  });
+  const reportBtn = el("button", "quick-btn", "📄 My report");
+  reportBtn.type = "button";
+  reportBtn.addEventListener("click", function () { showView("report"); });
+  quickRow.appendChild(reportBtn);
+  hero.appendChild(quickRow);
+
+  // Gentle local reminder banner (only if user turned reminders on).
+  if (reminderDue() || reminderShownDate === todayISO()) {
+    if (state.consents.reminders &&
+        !state.activities.some(function (a) { return a.date === todayISO(); })) {
+      const banner = el("div", "reminder-banner",
+        "⏰ Gentle reminder: nothing added today yet. Tap a Quick add button above — it takes under a minute.");
+      banner.setAttribute("role", "status");
+      hero.appendChild(banner);
+    }
+  }
+
+  // Setup checklist with progress (inside welcome box, keeps Home simple).
+  const checklist = onboardingChecklist();
+  const doneCount = checklist.filter(function (item) { return item.done; }).length;
+  const checkWrap = el("div", "checklist");
+  checkWrap.appendChild(el("p", "hero-quick-label",
+    "✅ Getting set up: " + doneCount + " of " + checklist.length + " done"));
+  const track = el("div", "check-track");
+  track.setAttribute("role", "img");
+  track.setAttribute("aria-label",
+    "Setup progress: " + doneCount + " of " + checklist.length + " done");
+  const fill = el("div", "check-fill");
+  fill.style.width = Math.round((doneCount / checklist.length) * 100) + "%";
+  track.appendChild(fill);
+  checkWrap.appendChild(track);
+  checklist.forEach(function (item) {
+    const row = el("div", "check-row");
+    row.appendChild(el("span", null, (item.done ? "✅ " : "⬜ ") + item.label));
+    if (!item.done) {
+      const go = el("button", "quick-btn check-go", item.action);
+      go.type = "button";
+      go.addEventListener("click", function () {
+        if (item.view === "add") quickAdd("electricity");
+        else showView(item.view);
+      });
+      row.appendChild(go);
+    }
+    checkWrap.appendChild(row);
+  });
+  hero.appendChild(checkWrap);
   root.appendChild(hero);
 
   // First-time guide: three simple steps, always visible on Home.
@@ -1191,7 +1420,7 @@ function renderDashboard() {
   root.appendChild(renderLocationCard());
 
   // Home stays simple by design: welcome, how it works, location/map only.
-  // Numbers, charts, Eco Score and next steps live in Report / AI Assistant.
+  // Numbers, charts, Eco Score and next steps live in Report / AI Assistant Pro.
 }
 /* =====================================================================
    8. ADD / EDIT ACTIVITY
@@ -1234,7 +1463,7 @@ function renderAdd(prefill) {
   const editing = prefill || null;
 
   const card = el("div", "card");
-  card.appendChild(el("h2", null, editing ? "Edit activity" : "Add activity"));
+  card.appendChild(el("h2", null, editing && !editing.fromTemplate ? "Edit activity" : "Add activity"));
   card.appendChild(el("p", "muted", "Pick a type, type the amount, then save. You will see the result before saving. It takes under a minute."));
 
   const message = el("div");
@@ -1253,6 +1482,30 @@ function renderAdd(prefill) {
     catGrid.appendChild(btn);
   });
   card.appendChild(catGrid);
+
+  // Favourites: one tap fills the form with a repeat activity.
+  if (state.templates.length) {
+    card.appendChild(el("p", "muted", "⭐ Your favourites — tap one to fill the form instantly:"));
+    const favRow = el("div", "assistant-chips");
+    state.templates.forEach(function (template) {
+      const chip = el("button", "assistant-chip",
+        "⭐ " + (template.name || activityTitle(template)));
+      chip.type = "button";
+      chip.addEventListener("click", function () {
+        quickAdd(template.category, template);
+      });
+      favRow.appendChild(chip);
+      const del = el("button", "assistant-chip fav-delete", "✕");
+      del.type = "button";
+      del.setAttribute("aria-label", "Delete favourite " + (template.name || activityTitle(template)));
+      del.addEventListener("click", function () {
+        state.templates = state.templates.filter(function (t) { return t.id !== template.id; });
+        saveState(); renderAdd(editing);
+      });
+      favRow.appendChild(del);
+    });
+    card.appendChild(favRow);
+  }
 
   const form = document.createElement("form");
   form.noValidate = true;
@@ -1357,7 +1610,7 @@ function renderAdd(prefill) {
       ? editing.quantity
       : toMetricQuantity(addCategory, typed);
     return {
-      id: editing ? editing.id : newId(),
+      id: editing && !editing.fromTemplate ? editing.id : newId(),
       category: addCategory,
       subtype: subtypeSelect ? subtypeSelect.value : "",
       material: materialSelect ? materialSelect.value : "",
@@ -1411,10 +1664,20 @@ function renderAdd(prefill) {
   updatePreview();
 
   const buttons = el("div", "btn-row");
-  const saveBtn = el("button", "btn", editing ? "Save changes" : "Save activity");
+  const saveBtn = el("button", "btn", editing && !editing.fromTemplate ? "Save changes" : "Save activity");
   saveBtn.type = "submit";
   buttons.appendChild(saveBtn);
-  if (editing) {
+  const favBtn = el("button", "btn btn-ghost", "⭐ Save as favourite");
+  favBtn.type = "button";
+  favBtn.addEventListener("click", function () {
+    clearNode(message);
+    const draft = currentDraft();
+    message.appendChild(el("div",
+      draft.quantity > 0 ? "success" : "error", saveAsTemplate(draft)));
+    // Favourite chips appear at the top next time this section opens.
+  });
+  buttons.appendChild(favBtn);
+  if (editing && !editing.fromTemplate) {
     const cancelBtn = el("button", "btn btn-ghost", "Cancel edit");
     cancelBtn.type = "button";
     cancelBtn.addEventListener("click", function () {
@@ -1441,7 +1704,7 @@ function renderAdd(prefill) {
         "Almost there — please " + problems.join(", and ") + ", then save again."));
       return;
     }
-    if (editing) {
+    if (editing && !editing.fromTemplate) {
       const index = state.activities.findIndex(function (a) { return a.id === editing.id; });
       if (index !== -1) state.activities[index] = clean;
       editingId = null;
@@ -1530,6 +1793,29 @@ function renderHistory(keepSearchFocus) {
   card.appendChild(el("p", "explain",
     "See what you added in one month, one full year, or all time. " +
     "Pick below — only activities from that time are shown."));
+
+  // Recent activity quick view: last 3 added, repeat in one tap.
+  if (state.activities.length) {
+    const recent = state.activities.slice()
+      .sort(function (a, b) { return b.date.localeCompare(a.date); }).slice(0, 3);
+    card.appendChild(el("h3", null, "🕐 Recent — repeat in one tap"));
+    recent.forEach(function (activity) {
+      const row = el("div", "record");
+      const main = el("div", "record-main");
+      main.appendChild(el("div", "record-title", activityTitle(activity)));
+      main.appendChild(el("div", "muted",
+        dateLabel(activity.date) + " · " +
+        formatQuantityAuto(activity.category, activity.quantity)));
+      row.appendChild(main);
+      const again = el("button", "btn btn-ghost btn-small", "↻ Add again today");
+      again.type = "button";
+      again.addEventListener("click", function () {
+        quickAdd(activity.category, validateTemplate(activity));
+      });
+      row.appendChild(again);
+      card.appendChild(row);
+    });
+  }
 
   /* --- Month / Year / All toggle --- */
   const toggle = el("div", "btn-row history-toggle");
@@ -1698,6 +1984,14 @@ function renderHistory(keepSearchFocus) {
         renderAll();
       }
     });
+    const favBtn = el("button", "btn btn-ghost btn-small", "⭐");
+    favBtn.type = "button";
+    favBtn.setAttribute("aria-label", "Save as favourite: " + activityTitle(activity));
+    favBtn.title = "Save as favourite";
+    favBtn.addEventListener("click", function () {
+      window.alert(saveAsTemplate(activity));
+    });
+    actions.appendChild(favBtn);
     actions.appendChild(editBtn);
     actions.appendChild(deleteBtn);
     row.appendChild(actions);
@@ -2328,6 +2622,33 @@ function renderReport() {
     card.appendChild(scroll);
   }
 
+  // Monthly goal progress (goal set in Settings, per person).
+  const goal = goalProgress(reportMonth);
+  card.appendChild(el("h3", null, "🎯 Monthly goal"));
+  if (!goal) {
+    card.appendChild(el("p", "muted",
+      "No goal set yet. Set one in Settings and this bar will show your progress here."));
+    const goalBtn = el("button", "btn btn-ghost btn-small", "Set my goal");
+    goalBtn.type = "button";
+    goalBtn.addEventListener("click", function () { showView("settings"); });
+    card.appendChild(goalBtn);
+  } else if (!goal.hasData) {
+    card.appendChild(el("p", "muted",
+      "Your goal is " + formatCarbon(goal.goalKg, 0) + " per person in " +
+      monthLabel(reportMonth) + ". Add activities and your progress will show here."));
+  } else {
+    card.appendChild(statBar(
+      "Goal progress — " + monthLabel(reportMonth),
+      formatCarbon(goal.perPersonKg, 1) + " of " + formatCarbon(goal.goalKg, 0) +
+        " per person (" + goal.pct + "%)",
+      Math.min(100, goal.pct), goal.met ? "#0e7a4d" : "#e8a100"));
+    card.appendChild(el("p", "muted", goal.met
+      ? "✅ Within your goal so far — " + formatCarbon(goal.remainingKg, 1) +
+        " per person still left this month. Well done."
+      : "⚠️ Over your goal by " + formatCarbon(-goal.remainingKg, 1) +
+        " per person. Small savings in your biggest type help most — ask AI Assistant Pro."));
+  }
+
   // Yearly summary — one row for each year of use (Year 1, Year 2, ...).
   const years = yearlyCarbon();
   card.appendChild(el("h3", null, "📅 Your years so far"));
@@ -2496,7 +2817,7 @@ function renderSettings() {
   ], state.profile.units);
   profileForm.appendChild(field("Units you prefer", unitsSelect,
     "Type amounts and see every result in these units — Add activity, " +
-    "Home, My activities, Report, charts and the AI Assistant all follow " +
+    "Home, My activities, Report, charts and the AI Assistant Pro all follow " +
     "your choice. Inside, ECO TRACK always calculates in metric and " +
     "converts with exact numbers (1 mile = 1.609344 km, " +
     "1 US gallon = 3.785411784 litres, 1 lb = 0.45359237 kg), so your " +
@@ -2517,7 +2838,10 @@ function renderSettings() {
       country: countryInput.value,
       region: regionInput.value,
       householdSize: householdInput.value,
-      units: unitsSelect.value
+      units: unitsSelect.value,
+      theme: state.profile.theme,
+      goalKgPerPersonMonth: state.profile.goalKgPerPersonMonth,
+      reminderTime: state.profile.reminderTime
     });
     if (saveState()) {
       profileMessage.appendChild(el("div", "success",
@@ -2539,6 +2863,176 @@ function renderSettings() {
   profileCard.appendChild(profileForm);
   root.appendChild(profileCard);
 
+
+  /* --- Appearance: Light / Dark / Auto --- */
+  const appearanceCard = el("div", "card");
+  appearanceCard.appendChild(el("h2", null, "🌗 Appearance — light or dark"));
+  appearanceCard.appendChild(el("p", "explain",
+    "Choose Light, Dark, or Auto. Auto follows your phone or computer " +
+    "setting first. If your device gives no preference, Auto uses the " +
+    "time: light from 6:00 am to 6:00 pm, dark from 6:00 pm to 6:00 am. " +
+    "It changes by itself when your device setting or the time changes."));
+  const themeMessage = el("div");
+  themeMessage.setAttribute("aria-live", "polite");
+  appearanceCard.appendChild(themeMessage);
+  const themeRow = el("div", "btn-row");
+  [["light", "☀️ Light"], ["dark", "🌙 Dark"], ["auto", "🌓 Auto"]].forEach(function (pair) {
+    const btn = el("button",
+      "btn" + (state.profile.theme === pair[0] ? "" : " btn-ghost"), pair[1]);
+    btn.type = "button";
+    btn.setAttribute("aria-pressed", state.profile.theme === pair[0] ? "true" : "false");
+    btn.addEventListener("click", function () {
+      state.profile.theme = pair[0];
+      saveState();
+      if (window.EcoTheme) window.EcoTheme.set(pair[0]);
+      renderSettings();
+      const msg = document.getElementById("theme-message");
+      if (msg) {
+        const now = window.EcoTheme ? window.EcoTheme.resolved() : pair[0];
+        msg.appendChild(el("div", "success",
+          pair[0] === "auto"
+            ? "Auto is on — showing " + now + " mode right now. It will follow your device, or day/night time if your device has no preference."
+            : (pair[0] === "dark" ? "Dark mode is on." : "Light mode is on.")));
+      }
+    });
+    themeRow.appendChild(btn);
+  });
+  appearanceCard.appendChild(themeRow);
+  themeMessage.id = "theme-message";
+  root.appendChild(appearanceCard);
+
+  /* --- Monthly goal + daily reminder --- */
+  const goalCard = el("div", "card");
+  goalCard.appendChild(el("h2", null, "🎯 Monthly goal & reminder"));
+  const suggested = suggestedGoalKg(monthKeyOf(todayISO()));
+  goalCard.appendChild(el("p", "explain",
+    "Set a monthly carbon goal for each person, in " + carbonUnit() +
+    ". Report shows your progress. " +
+    (suggested
+      ? "Suggestion from your own numbers: about " + formatCarbon(suggested, 0) +
+        " per person (10% below this month). You choose — it is only a guide."
+      : "Add some activities first and we can suggest a goal from your own numbers.")));
+  const goalMessage = el("div");
+  goalMessage.setAttribute("aria-live", "polite");
+  goalCard.appendChild(goalMessage);
+  const goalInput = makeInput("s-goal", "number",
+    state.profile.goalKgPerPersonMonth
+      ? String(parseFloat(fromMetricCarbon(state.profile.goalKgPerPersonMonth).toPrecision(6)))
+      : (suggested ? String(parseFloat(fromMetricCarbon(suggested).toPrecision(6))) : ""));
+  goalInput.min = "0"; goalInput.step = "any"; goalInput.inputMode = "decimal";
+  goalCard.appendChild(field("Monthly goal per person (" + carbonUnit() + ")", goalInput,
+    "Leave empty and save to remove the goal. Stored in metric inside, shown in your unit."));
+  const goalButtons = el("div", "btn-row");
+  const goalSave = el("button", "btn", "Save goal");
+  goalSave.type = "button";
+  goalSave.addEventListener("click", function () {
+    clearNode(goalMessage);
+    const typed = Number(goalInput.value);
+    if (goalInput.value.trim() === "") {
+      state.profile.goalKgPerPersonMonth = null;
+    } else if (!isFinite(typed) || typed <= 0) {
+      goalMessage.appendChild(el("div", "error", "Please type a goal above 0, or leave it empty to remove the goal."));
+      return;
+    } else {
+      state.profile.goalKgPerPersonMonth = isImperial()
+        ? typed / CONFIG.unitConversions.lbPerKg : typed;
+    }
+    saveState(); renderReport(); renderDashboard();
+    goalMessage.appendChild(el("div", "success", state.profile.goalKgPerPersonMonth
+      ? "Goal saved: " + formatCarbon(state.profile.goalKgPerPersonMonth, 0) +
+        " per person each month. See your progress in Report."
+      : "Goal removed."));
+  });
+  goalButtons.appendChild(goalSave);
+  goalCard.appendChild(goalButtons);
+
+  const reminderToggleWrap = el("div", "switch-row");
+  const reminderText = el("div");
+  reminderText.appendChild(el("div", "record-title", "⏰ Daily reminder"));
+  reminderText.appendChild(el("div", "muted",
+    "Honest limit: there is no push server. The reminder shows inside " +
+    "ECO TRACK when you open it after your chosen time, and as a browser " +
+    "notification only while the app is open and you allowed notifications."));
+  reminderToggleWrap.appendChild(reminderText);
+  const reminderToggle = document.createElement("input");
+  reminderToggle.type = "checkbox";
+  reminderToggle.checked = state.consents.reminders === true;
+  reminderToggle.setAttribute("aria-label", "Daily reminder");
+  reminderToggle.addEventListener("change", function () {
+    state.consents.reminders = reminderToggle.checked;
+    saveState();
+    if (reminderToggle.checked && "Notification" in window &&
+        Notification.permission === "default") {
+      Notification.requestPermission().catch(function () { /* in-app still works */ });
+    }
+    renderDashboard();
+  });
+  reminderToggleWrap.appendChild(reminderToggle);
+  goalCard.appendChild(reminderToggleWrap);
+  const reminderTimeInput = makeInput("s-reminder-time", "time", state.profile.reminderTime);
+  reminderTimeInput.addEventListener("change", function () {
+    if (/^([01]\d|2[0-3]):[0-5]\d$/.test(reminderTimeInput.value)) {
+      state.profile.reminderTime = reminderTimeInput.value;
+      reminderShownDate = null;
+      saveState(); renderDashboard();
+    }
+  });
+  goalCard.appendChild(field("Reminder time", reminderTimeInput,
+    "Your local time. Example: 19:00 is 7:00 pm."));
+  root.appendChild(goalCard);
+
+  /* --- Find anything fast: search + help + keyboard shortcuts --- */
+  const helpCard = el("div", "card");
+  helpCard.appendChild(el("h2", null, "🔎 Find anything — search & help"));
+  helpCard.appendChild(el("p", "explain",
+    "Type a word and tap a result. Everything in ECO TRACK in seconds, no searching around."));
+  const helpSearch = makeInput("s-help-search", "search", "");
+  helpSearch.placeholder = "Try: dark, goal, backup, units, report…";
+  helpSearch.setAttribute("aria-label", "Search help");
+  helpCard.appendChild(field("Search", helpSearch));
+  const helpList = el("div");
+  helpCard.appendChild(helpList);
+  const HELP_TOPICS = [
+    ["Add electricity, travel, water or waste", "add activity quick", function () { quickAdd("electricity"); }],
+    ["See graphs, Eco Score and goal progress", "report graph chart score goal statistics", function () { showView("report"); }],
+    ["My activities by month or year", "history month year search edit delete", function () { showView("history"); }],
+    ["Light, dark or auto appearance", "dark light theme appearance night day auto", function () { showView("settings"); }],
+    ["Metric or imperial units", "units metric imperial miles gallons pounds lb km litres", function () { showView("settings"); }],
+    ["Monthly goal and daily reminder", "goal target reminder notification", function () { showView("settings"); }],
+    ["Download or restore a backup", "backup export import restore download data", function () { showView("settings"); }],
+    ["How numbers are calculated", "factor calculate formula carbon how", function () { showView("factors"); }],
+    ["Location and map", "location map gps place tracking", function () { showView("dashboard"); }],
+    ["Install on home screen / offline", "install download offline home screen app", function () { showView("settings"); }],
+    ["Ask AI Assistant Pro", "ai assistant pro help question voice", function () { openAssistantPopup(); }]
+  ];
+  function renderHelp() {
+    clearNode(helpList);
+    const q = helpSearch.value.trim().toLowerCase();
+    const matches = HELP_TOPICS.filter(function (topic) {
+      return !q || (topic[0] + " " + topic[1]).toLowerCase().indexOf(q) !== -1;
+    });
+    if (!matches.length) {
+      helpList.appendChild(el("p", "empty", "Nothing matches. Try: dark, goal, backup, units, report."));
+      return;
+    }
+    matches.forEach(function (topic) {
+      const row = el("div", "record");
+      row.appendChild(el("div", "record-title", topic[0]));
+      const go = el("button", "btn btn-ghost btn-small", "Open");
+      go.type = "button";
+      go.addEventListener("click", topic[2]);
+      row.appendChild(go);
+      helpList.appendChild(row);
+    });
+  }
+  helpSearch.addEventListener("input", renderHelp);
+  renderHelp();
+  helpCard.appendChild(el("p", "muted",
+    "⌨️ Keyboard shortcuts (computer): Alt+1 Home · Alt+2 Settings · " +
+    "Alt+3 Add activity · Alt+4 My activities · Alt+5 Report · " +
+    "Alt+6 How we calculate · Alt+A AI Assistant Pro."));
+  root.appendChild(helpCard);
+
   // Consent toggles (stored locally; the only network use is the optional
   // location place-name lookup described on the Home location card)
   const consentCard = el("div", "card");
@@ -2548,7 +3042,8 @@ function renderSettings() {
     "The only exceptions: one place-name lookup to OpenStreetMap when you " +
     "tap \u201cUse my location\u201d on Home, and the small map box shown " +
     "while location tracking is ON. These choices are saved on this " +
-    "device for a future version."));
+    "device. Reminders work on this device only (see above); anonymous " +
+    "statistics are not collected in this version."));
 
   function consentRow(key, title, description) {
     const row = el("div", "switch-row");
@@ -2568,7 +3063,7 @@ function renderSettings() {
     return row;
   }
   consentCard.appendChild(consentRow("reminders", "Activity reminders",
-    "Allow gentle reminders to log activities (future version)."));
+    "Same switch as Daily reminder above — on-device only, no push server."));
   consentCard.appendChild(consentRow("anonymousStats", "Anonymous usage statistics",
     "Allow anonymous, aggregated usage counts (future version). Off by default."));
   root.appendChild(consentCard);
@@ -2582,7 +3077,8 @@ function renderSettings() {
   const dataMessage = el("div");
   dataCard.appendChild(dataMessage);
   dataCard.appendChild(el("p", "muted",
-    state.activities.length + " activities are saved on this device. " +
+    state.activities.length + " activities and " + state.templates.length +
+    " favourites are saved on this device. " +
     "Please download a backup now and then — clearing your browser " +
     "data will delete them."));
 
@@ -2623,6 +3119,7 @@ function renderSettings() {
           imported.activities.length + " activities)?")) return;
       state = imported;
       saveState();
+      if (window.EcoTheme) window.EcoTheme.set(state.profile.theme);
       renderAll();
       dataMessage.appendChild(el("div", "success", "Backup restored. Welcome back!"));
     };
@@ -2641,6 +3138,7 @@ function renderSettings() {
     if (!window.confirm("Are you sure? This cannot be undone.")) return;
     state = emptyState();
     try { window.localStorage.removeItem(CONFIG.storageKey); } catch (error) { /* ignore */ }
+    if (window.EcoTheme) window.EcoTheme.set("auto");
     renderAll();
     clearNode(dataMessage);
     dataMessage.appendChild(el("div", "success", "All data deleted from this device."));
@@ -2717,7 +3215,7 @@ function renderSettings() {
 }
 
 /* =====================================================================
-   12b. AI ASSISTANT — smart helper that works ON THIS PHONE
+   12b. AI ASSISTANT PRO — smart helper that works ON THIS PHONE
    ---------------------------------------------------------------------
    Honest design (please keep it):
    - This is a free, private, on-device assistant. There is NO outside
@@ -2737,15 +3235,18 @@ function renderSettings() {
 
 // Suggested question buttons shown above the chat box.
 const ASSISTANT_QUESTIONS = [
+  "✨ My insights",
   "What is my biggest impact?",
   "How can I reduce?",
   "Show my month summary",
+  "🎯 My goal progress",
+  "🔥 My streak",
   "What should I add next?",
   "Explain Eco Score",
   "Tips for electricity",
-  "Tips for water",
-  "Tips for waste",
-  "Tips for travel"
+  "Tips for travel",
+  "🌗 Dark mode help",
+  "⭐ Favourites help"
 ];
 
 // Simple tips per type. "effort" = how hard, "direction" = expected
@@ -2777,11 +3278,15 @@ const ASSISTANT_TIPS = {
 // and whenever the app is closed.
 let assistantChat = [];        // [{ role: "user" | "assistant", text, actions }]
 let assistantDraft = "";       // typed text kept while switching sections
+let assistantContext = { topic: null, category: null }; // follow-up memory (memory only)
 const ASSISTANT_MAX_INPUT = 300;   // longest question accepted (characters)
 const ASSISTANT_MAX_MESSAGES = 60; // keep the chat light on small phones
 
 function assistantAction(category) {
   return { label: "Yes, open Add " + CATEGORY_LABELS[category], category: category };
+}
+function assistantViewAction(label, view) {
+  return { label: label, view: view };
 }
 
 // Work out an answer from the user's own logged data.
@@ -2813,6 +3318,140 @@ function assistantAnswer(rawText) {
   else if (/waste|rubbish|garbage|plastic|recycle|compost|landfill|pound|\blb\b/.test(text)) askedCategory = "waste";
   else if (/travel|transport|car|bus|train|flight|trip|drive|km\b|mile/.test(text)) askedCategory = "transport";
 
+  // --- Pro: follow-up context ("what about water?", "more", "why?") ---
+  const followUp = /^(what about|and|more|why|how so|tell me more|go on|then)\b/.test(text) ||
+    text === "more" || text === "why";
+  if (followUp && askedCategory) {
+    assistantContext.category = askedCategory;
+    return assistantAnswer("tips for " + CATEGORY_LABELS[askedCategory].toLowerCase());
+  }
+  if (followUp && assistantContext.topic === "biggest") {
+    return assistantAnswer("how can i reduce");
+  }
+  if (followUp && assistantContext.topic === "reduce" && assistantContext.category) {
+    return assistantAnswer("tips for " + CATEGORY_LABELS[assistantContext.category].toLowerCase());
+  }
+  if (/last month|previous month|compare/.test(text) && !/summary/.test(text)) {
+    const prevKey = previousMonthKey(monthKey);
+    const prev = monthTotals(prevKey);
+    assistantContext.topic = "summary";
+    if (!prev.recordCount) {
+      return { text: "Nothing was added in " + monthLabel(prevKey) +
+        " yet, so there is no last-month comparison. Add activities regularly and I can compare month to month.",
+        actions: [assistantViewAction("Open Report", "report")] };
+    }
+    return { text: "In " + monthLabel(prevKey) + " you added " + prev.recordCount +
+      " activities, about " + formatCarbon(prev.carbonKg, 1) + " in total. " +
+      changeText(totals.carbonKg, prev.carbonKg, monthLabel(prevKey)) + uncertainty,
+      actions: [assistantViewAction("Open Report graphs", "report")] };
+  }
+
+  // --- Pro: personalised insights in one answer ---
+  if (/insight|overview|dashboard|how am i doing|my numbers/.test(text)) {
+    assistantContext.topic = "insights";
+    if (!hasData) return noDataYet("electricity");
+    const streak = loggingStreak();
+    const goal = goalProgress(monthKey);
+    const lines = [
+      "✨ Your " + monthName + " insights:",
+      "• Total: about " + formatCarbon(totals.carbonKg, 1) + " (" +
+        formatCarbon(stats.perPersonKg, 1) + " per person).",
+      stats.topCategory
+        ? "• Biggest: " + CATEGORY_LABELS[stats.topCategory] + " (" +
+          Math.round((totals.byCategory[stats.topCategory].carbonKg / totals.carbonKg) * 100) +
+          "% of your total)."
+        : "• No single biggest type yet.",
+      "• " + changeText(totals.carbonKg, stats.prevTotals.carbonKg,
+          monthLabel(previousMonthKey(monthKey))),
+      "• Completeness: " + stats.categoriesUsed.length + " of 4 types (" +
+        stats.completenessPct + "%), " + stats.exactCount + " exact, " +
+        stats.guessCount + " guesses.",
+      "• Logging streak: " + streak.days + (streak.days === 1 ? " day" : " days") +
+        (streak.loggedToday ? " — logged today, well done." : " — add one today to keep it going."),
+      goal
+        ? "• Goal: " + goal.pct + "% of " + formatCarbon(goal.goalKg, 0) +
+          " per person (" + (goal.met ? "within goal" : "over goal") + ")."
+        : "• No monthly goal yet — set one in Settings for a clear target."
+    ];
+    return { text: lines.join("\n") + uncertainty,
+      actions: [assistantViewAction("Open Report graphs", "report"),
+        assistantAction(stats.topCategory || "electricity")] };
+  }
+
+  // --- Pro: goal progress / suggestion ---
+  if (/goal|target/.test(text)) {
+    assistantContext.topic = "goal";
+    const goal = goalProgress(monthKey);
+    if (!goal) {
+      const suggested = suggestedGoalKg(monthKey);
+      return { text: "You have no monthly goal yet." +
+        (suggested
+          ? " From your own " + monthName + " numbers, a gentle goal would be about " +
+            formatCarbon(suggested, 0) + " per person (10% below this month). " +
+            "It is only a suggestion — you choose the final number in Settings."
+          : " Add a few activities first, then set a goal in Settings."),
+        actions: [assistantViewAction("Open Settings — set goal", "settings")] };
+    }
+    return { text: "🎯 Goal: " + formatCarbon(goal.goalKg, 0) + " per person. " +
+      "So far in " + monthName + ": " + formatCarbon(goal.perPersonKg, 1) +
+      " per person (" + goal.pct + "%). " +
+      (goal.met
+        ? "Within goal — " + formatCarbon(goal.remainingKg, 1) + " per person left."
+        : "Over goal by " + formatCarbon(-goal.remainingKg, 1) +
+          " per person. Focus on your biggest type first.") + uncertainty,
+      actions: [assistantViewAction("Open Report", "report"),
+        assistantViewAction("Change goal in Settings", "settings")] };
+  }
+
+  // --- Pro: streak ---
+  if (/streak|consecutive|every day|habit/.test(text)) {
+    const streak = loggingStreak();
+    return { text: streak.days
+        ? "🔥 Logging streak: " + streak.days + (streak.days === 1 ? " day" : " days") +
+          (streak.loggedToday ? ". You already logged today — streak safe."
+            : ". Add one activity today to keep the streak alive.")
+        : "No streak yet. Add one activity today, then again tomorrow — small daily logging builds the clearest picture.",
+      actions: [assistantAction("electricity")] };
+  }
+
+  // --- Pro: appearance / favourites / reminder guidance ---
+  if (/dark|light mode|theme|appearance|night mode/.test(text)) {
+    return { text: "🌗 Appearance is in Settings: Light, Dark, or Auto. " +
+      "Auto follows your phone setting first; if your device gives no " +
+      "preference, it is light 6 am–6 pm and dark 6 pm–6 am. " +
+      "You are using " + state.profile.theme + " (showing " +
+      (window.EcoTheme ? window.EcoTheme.resolved() : state.profile.theme) + " now).",
+      actions: [assistantViewAction("Open Settings — appearance", "settings")] };
+  }
+  if (/favourite|favorite|template|repeat|again/.test(text)) {
+    return { text: "⭐ Favourites save repeat activities. In Add activity, " +
+      "type the amount once and tap Save as favourite. Next time tap the " +
+      "favourite chip and the form fills itself. You have " +
+      state.templates.length + " favourite" +
+      (state.templates.length === 1 ? "" : "s") + " saved. " +
+      "My activities also has Recent — Add again today.",
+      actions: [assistantAction("electricity"),
+        assistantViewAction("Open My activities", "history")] };
+  }
+  if (/reminder|remind|notification/.test(text)) {
+    return { text: "⏰ Reminders are in Settings (Monthly goal & reminder). " +
+      "Honest limit: no push server, so the reminder shows inside ECO TRACK " +
+      "when you open it after your chosen time (" + state.profile.reminderTime +
+      "), and as a browser notification only while the app is open and allowed. " +
+      "Reminders are currently " + (state.consents.reminders ? "ON." : "OFF."),
+      actions: [assistantViewAction("Open Settings — reminder", "settings")] };
+  }
+  if (/step by step|walk me|first time|beginner|start/.test(text)) {
+    return { text: "Step by step:\n1. Home — tap Use my location (optional) or set place in Settings.\n" +
+      "2. Tap a Quick add button (Electricity / Travel / Water / Waste).\n" +
+      "3. Type the amount in your unit and check the result preview.\n" +
+      "4. Save. Repeat for the other types.\n" +
+      "5. Open Report for graphs, Eco Score and goal progress.\n" +
+      "6. Save repeat entries as ⭐ favourites for one-tap reuse.",
+      actions: [assistantAction("electricity"),
+        assistantViewAction("Open Report", "report")] };
+  }
+
   // --- Tips for one type ---
   if (/tip|advice|suggest|idea/.test(text) && askedCategory) {
     const lines = ASSISTANT_TIPS[askedCategory].map(function (tip, i) {
@@ -2837,6 +3476,8 @@ function assistantAnswer(rawText) {
 
   // --- Biggest impact ---
   if (/biggest|top|main|highest|most|driver|impact/.test(text)) {
+    assistantContext.topic = "biggest";
+    if (stats.topCategory) assistantContext.category = stats.topCategory;
     if (!hasData) return noDataYet("electricity");
     if (!stats.topCategory || totals.carbonKg <= 0) {
       return {
@@ -2862,6 +3503,8 @@ function assistantAnswer(rawText) {
 
   // --- How can I reduce? ---
   if (/reduce|lower|cut|save|improve|less|decrease/.test(text)) {
+    assistantContext.topic = "reduce";
+    if (stats.topCategory) assistantContext.category = stats.topCategory;
     if (!hasData) return noDataYet("electricity");
     const tips = recommendations(monthKey);
     const top = stats.topCategory;
@@ -3037,11 +3680,11 @@ function assistantSend(rawText) {
 // Build the chat UI inside the floating corner pop-up. This is the
 // ONLY place the assistant lives — there is no menu button/section.
 function buildAssistantChat(card, idSuffix) {
-  card.appendChild(el("h2", null, "🤖 AI Assistant"));
+  card.appendChild(el("h2", null, "🤖 AI Assistant Pro"));
   card.appendChild(el("p", "explain",
-    "AI Assistant — works on your phone, private, no data sent out. " +
-    "It answers only from what you added, in simple words. It never " +
-    "changes or deletes anything."));
+    "AI Assistant Pro — private on your phone, no data sent out, no API key. " +
+    "Insights, goal, streak, follow-up questions and one-tap actions, " +
+    "only from what you added, in your units. It never changes or deletes anything."));
   const clearRow = el("div", "btn-row");
   const clearBtn = el("button", "btn btn-ghost btn-small", "🧹 Clear chat");
   clearBtn.type = "button";
@@ -3068,20 +3711,20 @@ function buildAssistantChat(card, idSuffix) {
   const log = el("div", "assistant-log");
   log.id = "assistant" + idSuffix + "-log";
   log.setAttribute("aria-live", "polite");
-  log.setAttribute("aria-label", "AI Assistant chat");
+  log.setAttribute("aria-label", "AI Assistant Pro chat");
   if (!assistantChat.length) {
     const welcome = el("div", "assistant-msg is-assistant");
     welcome.appendChild(el("p", null,
-      "Hello! Ask me about your biggest impact, how to reduce it, " +
-      "your month summary, or simple tips. I only use what you added " +
-      "in ECO TRACK, and I will say plainly if there is not enough yet."));
+      "Hello! I am AI Assistant Pro. Tap ✨ My insights for everything at once, " +
+      "or ask about goal, streak, biggest impact, or tips. Follow-ups work too — " +
+      "try “what about water?” I only use what you added, in your units."));
     log.appendChild(welcome);
   }
   assistantChat.forEach(function (message) {
     const bubble = el("div",
       "assistant-msg " + (message.role === "user" ? "is-user" : "is-assistant"));
     bubble.appendChild(el("p", "assistant-who",
-      message.role === "user" ? "You" : "🤖 AI Assistant"));
+      message.role === "user" ? "You" : "🤖 AI Assistant Pro"));
     String(message.text).split("\n").forEach(function (line) {
       bubble.appendChild(el("p", null, line));
     });
@@ -3091,13 +3734,27 @@ function buildAssistantChat(card, idSuffix) {
       const btn = el("button", "btn btn-small assistant-action", action.label);
       btn.type = "button";
       btn.addEventListener("click", function () {
-        addCategory = action.category;
-        editingId = null;
         closeAssistantPopup();
-        showView("add");
+        if (action.category) quickAdd(action.category);
+        else if (action.view) showView(action.view);
       });
       bubble.appendChild(btn);
     });
+    if (message.role === "assistant") {
+      const copyBtn = el("button", "btn btn-ghost btn-small assistant-action", "📋 Copy answer");
+      copyBtn.type = "button";
+      copyBtn.addEventListener("click", function () {
+        const done = function () { copyBtn.textContent = "✅ Copied"; };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(message.text).then(done).catch(function () {
+            copyBtn.textContent = "Copy not allowed here";
+          });
+        } else {
+          copyBtn.textContent = "Copy not supported here";
+        }
+      });
+      bubble.appendChild(copyBtn);
+    }
     log.appendChild(bubble);
   });
   card.appendChild(log);
@@ -3110,12 +3767,38 @@ function buildAssistantChat(card, idSuffix) {
   input.id = "assistant" + idSuffix + "-input";
   input.maxLength = ASSISTANT_MAX_INPUT;
   input.placeholder = "Type your question…";
-  input.setAttribute("aria-label", "Type your question for the AI Assistant");
+  input.setAttribute("aria-label", "Type your question for the AI Assistant Pro");
   input.value = assistantDraft;
   input.addEventListener("input", function () { assistantDraft = input.value; });
   const sendBtn = el("button", "btn", "Ask");
   sendBtn.type = "submit";
   form.appendChild(input);
+  // Voice input where the browser supports it. ECO TRACK sends nothing;
+  // note the browser itself may process speech (its own service).
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (SpeechRecognition) {
+    const voiceBtn = el("button", "btn btn-ghost", "🎤");
+    voiceBtn.type = "button";
+    voiceBtn.setAttribute("aria-label", "Ask by voice");
+    voiceBtn.title = "Ask by voice (your browser may process speech)";
+    voiceBtn.addEventListener("click", function () {
+      try {
+        const recognition = new SpeechRecognition();
+        recognition.lang = navigator.language || "en-IN";
+        recognition.interimResults = false;
+        voiceBtn.textContent = "🔴";
+        recognition.onresult = function (event) {
+          const said = event.results && event.results[0] && event.results[0][0]
+            ? event.results[0][0].transcript : "";
+          if (said) assistantSend(said);
+        };
+        recognition.onend = function () { voiceBtn.textContent = "🎤"; };
+        recognition.onerror = function () { voiceBtn.textContent = "🎤"; };
+        recognition.start();
+      } catch (error) { voiceBtn.textContent = "🎤"; }
+    });
+    form.appendChild(voiceBtn);
+  }
   form.appendChild(sendBtn);
   form.addEventListener("submit", function (event) {
     event.preventDefault();
@@ -3123,7 +3806,8 @@ function buildAssistantChat(card, idSuffix) {
   });
   card.appendChild(form);
   card.appendChild(el("p", "muted",
-    "Chat is kept in memory only and is not saved. " +
+    "Chat is kept in memory only and is not saved. Voice uses your " +
+    "browser's speech service if you tap 🎤 — ECO TRACK sends nothing itself. " +
     "Estimates are early guides, not official records."));
   }
 
@@ -3139,7 +3823,7 @@ function initAssistantPopup() {
   const fab = el("button", "assistant-fab", "🤖");
   fab.id = "assistant-fab";
   fab.type = "button";
-  fab.setAttribute("aria-label", "Open AI Assistant chat");
+  fab.setAttribute("aria-label", "Open AI Assistant Pro chat");
   fab.setAttribute("aria-haspopup", "dialog");
   fab.setAttribute("aria-expanded", "false");
   fab.addEventListener("click", function () {
@@ -3151,7 +3835,7 @@ function initAssistantPopup() {
   const panel = el("div", "assistant-popup");
   panel.id = "assistant-popup";
   panel.setAttribute("role", "dialog");
-  panel.setAttribute("aria-label", "AI Assistant chat");
+  panel.setAttribute("aria-label", "AI Assistant Pro chat");
   panel.hidden = true;
   document.body.appendChild(panel);
 
@@ -3165,15 +3849,15 @@ function renderAssistantPopup() {
   if (!panel) return;
   clearNode(panel);
   const head = el("div", "assistant-popup-head");
-  head.appendChild(el("strong", null, "🤖 AI Assistant"));
+  head.appendChild(el("strong", null, "🤖 AI Assistant Pro"));
   const btns = el("div", "assistant-popup-btns");
   const minBtn = el("button", "assistant-popup-close", "–");
   minBtn.type = "button";
-  minBtn.setAttribute("aria-label", "Minimise AI Assistant");
+  minBtn.setAttribute("aria-label", "Minimise AI Assistant Pro");
   minBtn.addEventListener("click", closeAssistantPopup);
   const closeBtn = el("button", "assistant-popup-close", "✕");
   closeBtn.type = "button";
-  closeBtn.setAttribute("aria-label", "Close AI Assistant");
+  closeBtn.setAttribute("aria-label", "Close AI Assistant Pro");
   closeBtn.addEventListener("click", closeAssistantPopup);
   btns.appendChild(minBtn);
   btns.appendChild(closeBtn);
@@ -3193,7 +3877,7 @@ function openAssistantPopup() {
   if (panel) panel.hidden = false;
   if (fab) {
     fab.setAttribute("aria-expanded", "true");
-    fab.setAttribute("aria-label", "Close AI Assistant chat");
+    fab.setAttribute("aria-label", "Close AI Assistant Pro chat");
   }
   const log = document.getElementById("assistant-popup-log");
   if (log) log.scrollTop = log.scrollHeight;
@@ -3208,7 +3892,7 @@ function closeAssistantPopup() {
   if (panel) panel.hidden = true;
   if (fab) {
     fab.setAttribute("aria-expanded", "false");
-    fab.setAttribute("aria-label", "Open AI Assistant chat");
+    fab.setAttribute("aria-label", "Open AI Assistant Pro chat");
   }
 }
 
@@ -3292,10 +3976,42 @@ if ("serviceWorker" in navigator &&
   });
 }
 
+// Keyboard shortcuts (desktop): Alt+1..6 sections, Alt+A assistant.
+// Ignored while typing in a box, so normal typing is never disturbed.
+document.addEventListener("keydown", function (event) {
+  if (!event.altKey || event.ctrlKey || event.metaKey) return;
+  const target = event.target;
+  const typing = target && (target.tagName === "INPUT" ||
+    target.tagName === "TEXTAREA" || target.tagName === "SELECT" ||
+    target.isContentEditable);
+  if (typing) return;
+  const shortcutViews = ["dashboard", "settings", "add", "history", "report", "factors"];
+  if (event.key >= "1" && event.key <= "6") {
+    event.preventDefault();
+    showView(shortcutViews[Number(event.key) - 1]);
+  } else if (event.key.toLowerCase() === "a") {
+    event.preventDefault();
+    if (assistantPopupOpen) closeAssistantPopup(); else openAssistantPopup();
+  }
+});
+
+// Local reminder check: on open and every minute while open.
+window.setInterval(checkReminder, 60000);
+
 // nav.js sends old #assistant links here to open the corner chat.
 window.EcoOpenAssistant = openAssistantPopup;
 initAssistantPopup();
+// Keep profile theme and theme.js choice in step (import/restore safe).
+if (window.EcoTheme && window.EcoTheme.choice() !== state.profile.theme) {
+  // A choice already saved on this device wins for appearance;
+  // a fresh device adopts the profile/backup choice.
+  let savedTheme = null;
+  try { savedTheme = window.localStorage.getItem(CONFIG.themeStorageKey); } catch (e) { /* ignore */ }
+  if (!savedTheme) window.EcoTheme.set(state.profile.theme);
+  else state.profile.theme = window.EcoTheme.choice();
+}
 renderAll();
+checkReminder();
 if (window.EcoNav) window.EcoNav.showView(window.EcoNav.current(), { skipScroll: true });
 if (window.EcoAssistantHashRequested) {
   window.EcoAssistantHashRequested = false;

@@ -22,6 +22,10 @@
 
 <!-- Installable app (PWA): home-screen install on Android and iOS -->
 <meta name="theme-color" content="#0e7a4d">
+<meta name="color-scheme" content="light dark">
+<!-- Appearance first, before paint: Light/Dark/Auto with no flash.
+     Auto = device setting first, else 6am-6pm light / 6pm-6am dark. -->
+<script src="theme.js"></script>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -73,15 +77,16 @@
   <span class="privacy-pill">🔒 Private · stays on your phone</span>
 </header>
 
-<nav class="tabs" aria-label="Main">
-  <button type="button" class="tab is-active" data-view="dashboard" data-hash="home" aria-controls="view-dashboard" aria-selected="true">🏠 Home</button>
-  <button type="button" class="tab" data-view="settings" data-hash="settings" aria-controls="view-settings" aria-selected="false">⚙️ Settings</button>
-  <button type="button" class="tab" data-view="add" data-hash="add" aria-controls="view-add" aria-selected="false">➕ Add activity</button>
-  <button type="button" class="tab" data-view="history" data-hash="history" aria-controls="view-history" aria-selected="false">📋 My activities</button>
-  <button type="button" class="tab" data-view="report" data-hash="report" aria-controls="view-report" aria-selected="false">📄 Report</button>
-  <button type="button" class="tab" data-view="factors" data-hash="factors" aria-controls="view-factors" aria-selected="false">🔢 How we calculate</button>
+<nav class="tabs" aria-label="Main" role="tablist">
+  <button type="button" class="tab is-active" role="tab" data-view="dashboard" data-hash="home" aria-controls="view-dashboard" aria-selected="true">🏠 Home</button>
+  <button type="button" class="tab" role="tab" data-view="settings" data-hash="settings" aria-controls="view-settings" aria-selected="false">⚙️ Settings</button>
+  <button type="button" class="tab" role="tab" data-view="add" data-hash="add" aria-controls="view-add" aria-selected="false">➕ Add activity</button>
+  <button type="button" class="tab" role="tab" data-view="history" data-hash="history" aria-controls="view-history" aria-selected="false">📋 My activities</button>
+  <button type="button" class="tab" role="tab" data-view="report" data-hash="report" aria-controls="view-report" aria-selected="false">📄 Report</button>
+  <button type="button" class="tab" role="tab" data-view="factors" data-hash="factors" aria-controls="view-factors" aria-selected="false">🔢 How we calculate</button>
 </nav>
 
+<a class="skip-link" href="#app">Skip to content</a>
 <main id="app" class="wrap">
   <section id="view-dashboard" class="view"></section>
   <section id="view-add" class="view" hidden></section>

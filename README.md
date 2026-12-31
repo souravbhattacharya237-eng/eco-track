@@ -26,7 +26,7 @@ OpenStreetMap (see *Location* below).
   Metric = kWh, km, litres, kg, kgCO₂e; Imperial = kWh, miles,
   US gallons, lb, lbCO₂e. You type amounts and see every result in your
   chosen unit — Add activity, Home, charts, My activities, Report,
-  How we calculate and the AI Assistant all follow it. Inside, data is
+  How we calculate and the AI Assistant Pro all follow it. Inside, data is
   always stored and calculated in metric and converted only for typing
   and display, with exact constants (1 mile = 1.609344 km,
   1 US gallon = 3.785411784 litres, 1 lb = 0.45359237 kg,
@@ -56,9 +56,9 @@ OpenStreetMap (see *Location* below).
   card with map. Nothing else on Home — carbon/electricity/water/waste
   numbers, Eco Score, 12-month and year-by-year charts, graphical
   statistics and easy next steps live in **Report** and the
-  **AI Assistant**.
+  **AI Assistant Pro**.
 - Menu order: **Home → Settings → Add activity → My activities →
-  Report → How we calculate**. There is no AI Assistant menu button —
+  Report → How we calculate**. There is no AI Assistant Pro menu button —
   the assistant is only the round 🤖 button in the bottom-right
   corner (an old `#assistant` link opens Home with that pop-up open).
 - Add Activity in ~15–30 seconds: electricity (kWh), transport (mode +
@@ -85,20 +85,43 @@ OpenStreetMap (see *Location* below).
   CSS/SVG only, numbers also written in words. Plus CSV export
   (scope, method, assumptions, limitations included; spreadsheet
   formula-injection safe).
-- **AI Assistant** (floating 🤖 button bottom-right on every screen
+- **AI Assistant Pro** (floating 🤖 button bottom-right on every screen
   only — no menu button): tap the round button to open the chat
   pop-up (full-width sheet on phones, ✕/–/Esc to close); chat helper that **works on
   your phone, private, no data sent out** — free, with no outside AI
   service and no API key. Tap a suggested question ("What is my biggest
   impact?", "How can I reduce?", "Show my month summary", "What should
   I add next?", "Explain Eco Score", tips per type) or type your own.
-  Answers come only from what you added, using the same calculations as
-  Report, with effort and expected direction for tips and the
-  uncertainty note. It never edits or deletes anything; the only action
-  is a button you tap to open Add activity with a type pre-chosen.
+  Pro answers: ✨ one-tap insights (total, biggest, trend, completeness,
+  streak, goal), goal progress/suggestion, logging streak, last-month
+  comparison, step-by-step guidance, appearance/favourites/reminder
+  help, and follow-up questions ("what about water?") using in-memory
+  context. Answers come only from what you added, in your units, using
+  the same calculations as Report — never invented factors or savings.
+  It never edits or deletes anything; actions are buttons you tap to
+  open the exact section/type. 📋 Copy answer on every reply, and 🎤
+  voice input where the browser supports it (the browser may process
+  speech with its own service; ECO TRACK sends nothing itself).
   Chat history is kept in memory only (never saved) with a Clear chat
   button. To edit questions/tips, see `ASSISTANT_QUESTIONS` /
   `ASSISTANT_TIPS` in `app.js` (Section 12b).
+- **Light / Dark / Auto appearance** (Settings → Appearance): Auto
+  follows your phone/computer setting first; if the device gives no
+  preference, it is light 6:00 am–6:00 pm and dark 6:00 pm–6:00 am
+  (local time). Updates live, saved on-device, no flash on open
+  (`theme.js` loads before paint; edit hours at its top).
+- **Quick access, everything in seconds:** Quick add buttons in the
+  Home welcome box (Electricity/Travel/Water/Waste/Report, one tap),
+  setup checklist with progress, ⭐ **favourites** for repeat activities
+  (save once, reuse in one tap from Add activity), Recent — Add again
+  today in My activities, Settings **search & help**, keyboard
+  shortcuts (Alt+1–6 sections, Alt+A assistant), and PWA home-screen
+  shortcuts (Add / Report / Settings).
+- **Monthly goal & daily reminder** (Settings): goal per person in your
+  carbon unit with a suggestion from your own numbers; progress bar in
+  Report. Reminder is on-device only — no push server — shown in-app
+  (and as a browser notification while open, if allowed) after your
+  chosen time if nothing was added that day.
 - "How we calculate" view showing every factor, for full transparency.
 - Recommendations grounded only in your logged data — no invented factors.
 - Settings: consent toggles, JSON export/import backup, delete all data.
@@ -129,7 +152,7 @@ never in the repo; it lives only in each visitor's browser.
 | --- | --- |
 | `index.html` | Page shell, navigation, security headers (CSP) |
 | `styles.css` | All styling. Colours live in the `:root` block at the top |
-| `nav.js` (menu buttons — loads first, keep it) + `app.js` | All app logic. Settings/factors live in the `CONFIG` block at the top |
+| `theme.js` (appearance, before paint), `nav.js` (menu buttons — loads first, keep it) + `app.js` | All app logic. Settings/factors live in the `CONFIG` block at the top |
 | `SECURITY.md` | Security design, honest limits, how to report a problem |
 | `LICENSE` | Proprietary licence — © 2026 Sourav Bhattacharya |
 | `docs/BLUEPRINT_NOTES.md` | How this MVP maps to the product blueprint |
@@ -319,4 +342,4 @@ like "carbon tracker", where large established apps rank first.
 | `robots.txt`, `sitemap.xml` | Search-engine indexing |
 
 
-> Menu fix note: `.view[hidden]{display:none !important}` in styles.css is essential — without it all sections show stacked and menu taps look dead. `nav.js` wires the menu before `app.js` so buttons work even if a section fails to render.
+> Menu fix note: `.view[hidden]{display:none !important}` in styles.css is essential — without it all sections show stacked and menu taps look dead. `theme.js` (appearance, before paint), `nav.js` wires the menu before `app.js` so buttons work even if a section fails to render.

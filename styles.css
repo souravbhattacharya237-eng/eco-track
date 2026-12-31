@@ -297,3 +297,78 @@ ul.tight li{margin:5px 0}
 .history-nav{margin:-4px 0 14px}
 .history-summary{font-weight:700;color:var(--green-dark);background:var(--green-soft);border:1px solid var(--green-mid);border-radius:13px;padding:11px 14px}
 .history-date{margin:18px 0 2px;font-size:15px;color:var(--green-dark)}
+
+/* Quick add, checklist, reminder (welcome box) */
+.hero-quick-label{font-weight:800;margin:16px 0 8px;color:#eafff2}
+.quick-row{display:flex;flex-wrap:wrap;gap:8px}
+.quick-btn{border:1px solid rgba(255,255,255,.6);background:rgba(255,255,255,.16);color:#fff;padding:10px 14px;border-radius:999px;font-size:14px;font-weight:800;cursor:pointer;min-height:44px;touch-action:manipulation}
+.quick-btn:hover{background:rgba(255,255,255,.3)}
+.reminder-banner{margin-top:14px;background:#fff6dd;color:#5c4700;border:1px solid #ecd9a0;border-radius:13px;padding:12px 14px;font-size:14px;font-weight:700}
+.checklist{margin-top:6px}
+.check-track{height:12px;border-radius:999px;background:rgba(255,255,255,.3);overflow:hidden;margin:0 0 10px}
+.check-fill{height:100%;background:linear-gradient(90deg,#7bf0b2,#2dd4bf);border-radius:999px;transition:width .3s ease}
+.check-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 0;font-size:14px;color:#eafff2}
+.check-go{padding:6px 12px;min-height:36px;font-size:13px}
+.fav-delete{padding:9px 11px;color:var(--red)}
+
+/* ============================================================
+   DARK MODE — html[data-theme="dark"] set by theme.js
+   (Settings: Light / Dark / Auto). Gradient background stays,
+   cards/forms/charts/chat go deep green with light text.
+   ============================================================ */
+html[data-theme="dark"]{
+  --ink:#e8f5ec; --muted:#a9c4b2; --line:rgba(160,220,185,.22);
+  --card:rgba(16,38,27,.9); --card-solid:#10261b;
+  --green-soft:#143626; --green-mid:#2a5c42; --mint:#143626; --sky:#12303d;
+  --amber:#f2c14e; --amber-bg:#3a2f10; --red:#ff9d94;
+  --shadow:0 10px 30px rgba(0,0,0,.45),0 2px 8px rgba(0,0,0,.35);
+  --shadow-soft:0 4px 18px rgba(0,0,0,.4);
+  color-scheme:dark;
+}
+html[data-theme="dark"] body{
+  background:linear-gradient(160deg,#071a10 0%,#0a2418 38%,#0a1e2a 72%,#1d1a0c 100%);
+}
+html[data-theme="dark"] body::before{
+  background:
+    radial-gradient(560px 380px at 88% -6%,rgba(45,190,140,.2),transparent 65%),
+    radial-gradient(520px 420px at -12% 22%,rgba(56,170,220,.16),transparent 65%),
+    radial-gradient(640px 460px at 108% 78%,rgba(20,140,110,.16),transparent 65%),
+    radial-gradient(420px 320px at 12% 104%,rgba(250,205,90,.1),transparent 65%);
+}
+html[data-theme="dark"] .topbar{background:rgba(10,28,19,.88)}
+html[data-theme="dark"] .privacy-pill{color:#b9f0d0}
+html[data-theme="dark"] .tab{background:rgba(20,48,34,.85);color:var(--ink)}
+html[data-theme="dark"] .card{border-color:rgba(160,220,185,.18)}
+html[data-theme="dark"] .guide-card{background:linear-gradient(125deg,rgba(16,42,29,.95),rgba(18,52,38,.92))}
+html[data-theme="dark"] .location-card{background:linear-gradient(130deg,rgba(18,52,38,.95),rgba(14,42,56,.92))}
+html[data-theme="dark"] .metric,html[data-theme="dark"] .label,
+html[data-theme="dark"] .location-place,html[data-theme="dark"] .history-summary,
+html[data-theme="dark"] .history-date{color:#8fe6b6}
+html[data-theme="dark"] .score-num{box-shadow:inset 0 0 0 10px #10261b,0 10px 24px rgba(0,0,0,.45);color:#8fe6b6}
+html[data-theme="dark"] .btn-ghost{background:rgba(24,58,40,.9);color:#b9f0d0}
+html[data-theme="dark"] .btn-ghost:hover{background:#1d4a32}
+html[data-theme="dark"] .btn-danger{background:rgba(58,24,22,.9);border-color:#7a3a35}
+html[data-theme="dark"] input,html[data-theme="dark"] select,html[data-theme="dark"] textarea{
+  background:rgba(10,28,19,.95);color:var(--ink);color-scheme:dark}
+html[data-theme="dark"] .preview{background:linear-gradient(125deg,#123324,#0e2c3a);border-color:#2a7a52}
+html[data-theme="dark"] .cat-btn{background:rgba(20,48,34,.9);color:var(--ink)}
+html[data-theme="dark"] .error{background:#3d1a17;border-color:#7a3a35}
+html[data-theme="dark"] .success{background:#143626;color:#b9f0d0}
+html[data-theme="dark"] .nav-error{background:#3a2f10;border-color:#8a6d1f;color:#ffe1a0}
+html[data-theme="dark"] .badge{color:#b9f0d0}
+html[data-theme="dark"] .badge-est{border-color:#8a6d1f}
+html[data-theme="dark"] .location-status.is-off{background:#10261b;color:var(--muted)}
+html[data-theme="dark"] .location-notice{background:rgba(10,28,19,.92)}
+html[data-theme="dark"] .location-map-placeholder{background:rgba(10,28,19,.7)}
+html[data-theme="dark"] .location-map{background:#0e2a1c}
+html[data-theme="dark"] .location-map-caption a,html[data-theme="dark"] .footer a{color:#8fe6b6}
+html[data-theme="dark"] .stat-track,html[data-theme="dark"] .stack-bar{background:#1c3d2a}
+html[data-theme="dark"] .donut-centre{fill:#8fe6b6}
+html[data-theme="dark"] .assistant-chip{background:rgba(24,58,40,.9);color:#b9f0d0}
+html[data-theme="dark"] .assistant-chip:hover{background:#1d4a32}
+html[data-theme="dark"] .assistant-msg.is-assistant{background:linear-gradient(135deg,#143626,#12303d)}
+html[data-theme="dark"] .assistant-popup{box-shadow:0 22px 55px rgba(0,0,0,.6)}
+html[data-theme="dark"] .history-summary{background:#143626}
+
+.skip-link{position:absolute;left:-9999px;top:0;background:var(--green-dark);color:#fff;padding:10px 16px;border-radius:0 0 12px 0;z-index:100;font-weight:700}
+.skip-link:focus{left:0}
