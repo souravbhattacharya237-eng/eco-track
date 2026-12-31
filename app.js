@@ -682,7 +682,8 @@ function recommendations(monthKey) {
    6. VIEW SWITCHING
    ===================================================================== */
 
-const views = ["dashboard", "add", "history", "report", "assistant", "factors", "settings"];
+// Same order as the menu buttons in index.html.
+const views = ["dashboard", "settings", "add", "history", "report", "factors", "assistant"];
 
 function showView(name) {
   // nav.js (loaded first) does the actual section switching, so the

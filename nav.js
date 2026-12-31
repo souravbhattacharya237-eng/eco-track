@@ -7,29 +7,30 @@
   - This file only switches sections. It never touches user data.
   - app.js calls EcoNav.showView() too, then re-renders content safely.
 
-  Sections and their web addresses (hash deep-links):
+  Menu order and web addresses (hash deep-links):
     Home            -> #home     (internal name: dashboard)
+    Settings        -> #settings
     Add activity    -> #add
     My activities   -> #history
     Report          -> #report
-    AI Assistant    -> #assistant
     How we calculate-> #factors
-    Settings        -> #settings
+    AI Assistant    -> #assistant
+  Arrow keys follow the button order in index.html (the DOM order).
 */
 
 "use strict";
 
 (function () {
   var HASH_TO_VIEW = {
-    home: "dashboard", dashboard: "dashboard",
+    home: "dashboard", dashboard: "dashboard", settings: "settings",
     add: "add", history: "history", report: "report",
-    assistant: "assistant", factors: "factors", settings: "settings"
+    factors: "factors", assistant: "assistant"
   };
   var VIEW_TO_HASH = {
-    dashboard: "home", add: "add", history: "history",
-    report: "report", assistant: "assistant", factors: "factors", settings: "settings"
+    dashboard: "home", settings: "settings", add: "add", history: "history",
+    report: "report", factors: "factors", assistant: "assistant"
   };
-  var VIEWS = ["dashboard", "add", "history", "report", "assistant", "factors", "settings"];
+  var VIEWS = ["dashboard", "settings", "add", "history", "report", "factors", "assistant"];
   var current = "dashboard";
 
   function showView(name, options) {

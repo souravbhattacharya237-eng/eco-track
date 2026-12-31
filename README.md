@@ -57,6 +57,8 @@ OpenStreetMap (see *Location* below).
   numbers, Eco Score, 12-month and year-by-year charts, graphical
   statistics and easy next steps live in **Report** and the
   **AI Assistant**.
+- Menu order: **Home → Settings → Add activity → My activities →
+  Report → How we calculate → AI Assistant**.
 - Add Activity in ~15–30 seconds: electricity (kWh), transport (mode +
   km or miles), water (litres or US gallons), waste (material +
   kg or lb/items + handling stream), date, and

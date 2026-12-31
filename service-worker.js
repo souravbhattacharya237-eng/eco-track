@@ -17,6 +17,8 @@
 "use strict";
 
 // Bump this version whenever the app shell files change.
+// v13: menu order — Home, Settings, Add activity, My activities,
+// Report, How we calculate, AI Assistant.
 // v12: simple Home — welcome, how it works, location/map only.
 // v10: small OpenStreetMap map box in location card (ON only; tiles
 // are cross-origin and are NEVER cached by this worker).
@@ -24,7 +26,7 @@
 // v6: chart shows last 12 months + Years view (Year 1, 2, 3...).
 // v5: nav fix — nav.js added; app.js/index/styles now network-first so
 // phones never mix a new page with an old cached script (dead buttons).
-const CACHE_VERSION = "eco-track-v12";
+const CACHE_VERSION = "eco-track-v13";
 
 // The complete list of files that may be cached. Nothing else is cached.
 const APP_SHELL = [
