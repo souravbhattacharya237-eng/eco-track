@@ -34,10 +34,12 @@
     <h3>The short version</h3>
     <p>ECO TRACK has <strong>no accounts, no server, no tracking and no ads</strong>.
     Everything you enter stays in your own browser on your own device.
-    The one exception is the optional location feature described below:
+    The exceptions are the optional location feature described below:
     if — and only if — you tap “Use my location”, your coordinates are
-    sent once to OpenStreetMap to look up the place name. Nothing is
-    sent to us.</p>
+    sent once to OpenStreetMap to look up the place name, and while
+    location tracking is ON a small map box loads map tiles from
+    OpenStreetMap (that map request contains your coordinates).
+    Nothing is sent to us.</p>
 
     <h3>What data the app stores</h3>
     <ul class="tight">
@@ -48,8 +50,8 @@
       <li>Your consent preferences.</li>
     </ul>
     <p>This data is saved in your browser's local storage on your device only.
-    We cannot see it. Apart from the one optional place-name lookup below,
-    it never leaves your device.</p>
+    We cannot see it. Apart from the optional place-name lookup and
+    map box below, it never leaves your device.</p>
 
     <h3>Location tracking (optional, only with your permission)</h3>
     <p>The Home location card always shows the status clearly:
@@ -76,6 +78,14 @@
       (roughly a 100-metre area, not your exact address).</li>
       <li>The card shows your place, coordinates and the
       <strong>last tracked time</strong> while tracking is ON.</li>
+      <li>While tracking is ON, the card also shows a <strong>small map
+      box</strong> with a marker at your location. The map tiles are
+      loaded from OpenStreetMap (<em>www.openstreetmap.org</em>), so
+      that request contains your coordinates, and OpenStreetMap
+      processes it under its own privacy policy. When tracking is OFF,
+      no map is loaded at all — only a placeholder message — and map
+      tiles are never cached by the app. Tapping “Open bigger map”
+      opens OpenStreetMap in a new tab with the same coordinates.</li>
       <li>Turn it off any time with
       <strong>“Turn off location tracking”</strong> on the Home location
       card — this also clears the stored location from your device and
@@ -97,20 +107,23 @@
     <h3>What we collect</h3>
     <p>Nothing. There are no analytics, no cookies for tracking, no advertising
     identifiers and no third-party scripts, fonts or trackers in the app.
-    The single external request the app can make is the optional
-    OpenStreetMap place-name lookup described above.</p>
+    The only external requests the app can make are the optional
+    OpenStreetMap place-name lookup and map box described above, both
+    only after you tap “Use my location”.</p>
 
     <h3>Offline / installed app</h3>
     <p>If you install ECO TRACK to your home screen, a service worker caches
     only the app's own files (pages, styles, icons) so it opens offline.
-    It never caches or copies your personal data.</p>
+    It never caches or copies your personal data, and it never caches
+    OpenStreetMap map tiles.</p>
 
     <h3>Hosting</h3>
     <p>The app files are hosted on GitHub Pages. As with any website, the
     hosting provider may process standard technical request data (such as IP
     address) to deliver the files, under GitHub's own privacy statement.
     The app itself sends no personal data anywhere, except the optional
-    coordinates lookup to OpenStreetMap when you tap “Use my location”.</p>
+    coordinates lookup and map box to OpenStreetMap when you tap
+    “Use my location”.</p>
 
     <h3>Your control</h3>
     <ul class="tight">
@@ -118,8 +131,8 @@
       <li><strong>Delete:</strong> Settings → Delete all my data removes everything
       from this device. Clearing your browser/site data does the same.</li>
       <li><strong>Location tracking:</strong> Home → Turn off location
-      tracking stops it and removes the stored coordinates and place
-      name from this device.</li>
+      tracking stops it, removes the map box, and removes the stored
+      coordinates and place name from this device.</li>
       <li>Anyone with access to your unlocked device/browser can see local data,
       so use a device lock.</li>
     </ul>
@@ -143,8 +156,9 @@
 <footer class="footer">
   <p>ECO TRACK · Pilot estimates only — not a certified carbon inventory,
   regulatory assurance, or verification.</p>
-  <p>Your data stays in this browser on this device. The only exception:
-  one OpenStreetMap place-name lookup if you tap “Use my location”.</p>
+  <p>Your data stays in this browser on this device. The only exceptions:
+  one OpenStreetMap place-name lookup if you tap “Use my location”, and
+  the small map box while location tracking is ON.</p>
 </footer>
 </body>
 </html>

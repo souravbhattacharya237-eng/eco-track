@@ -12,10 +12,10 @@
   Safety rules used in this file (please keep them when editing):
   - Never put user-typed text into the page as HTML. We always use textContent,
     so typed text can never run as code. (Search this file: there is no innerHTML.)
-  - No eval(), no external scripts. The ONLY network request is the optional
-    reverse-geocode lookup to OpenStreetMap, and only after the user taps
-    "Use my location" (see CONFIG.location below). All other data stays
-    on the device.
+  - No eval(), no external scripts. The ONLY network requests are the
+    optional reverse-geocode lookup and the small OpenStreetMap map box,
+    both only after the user taps "Use my location" (see CONFIG.location
+    below). All other data stays on the device.
 */
 
 "use strict";
@@ -70,9 +70,21 @@ const CONFIG = {
       in index.html (the security policy must allow the same address).
     - coordinateDecimals controls how precisely coordinates are DISPLAYED
       (3 decimals is roughly a 100-metre area, not an exact address).
+    - MAP BOX: when tracking is ON, a small OpenStreetMap map with a
+      marker is shown in the location card. Map tiles are loaded from
+      OpenStreetMap only then (the request contains the coordinates).
+      When tracking is OFF, no map is loaded at all — only a placeholder.
+      mapZoom: bigger = closer (15 is street level). mapHeightPx: height
+      of the small map box. mapSpanDegrees: how much area the box shows
+      around the marker (smaller = closer).
   */
   location: {
     geocodeUrl: "https://nominatim.openstreetmap.org/reverse",
+    mapEmbedUrl: "https://www.openstreetmap.org/export/embed.html",
+    mapPageUrl: "https://www.openstreetmap.org/",
+    mapZoom: 15,
+    mapHeightPx: 220,
+    mapSpanDegrees: 0.02,
     coordinateDecimals: 3,
     geolocationTimeoutMs: 10000,   // how long to wait for the device position
     geocodeTimeoutMs: 8000,        // how long to wait for the place-name lookup
@@ -607,6 +619,11 @@ function showView(name) {
      shows its own permission prompt; the user can refuse).
    - Only then are the coordinates sent once to OpenStreetMap Nominatim
      (CONFIG.location.geocodeUrl) to get a city/region/country name.
+   - While tracking is ON, a small OpenStreetMap map box with a marker
+     is shown in the card; its tiles load from OpenStreetMap and the map
+     request contains the coordinates. Turning tracking OFF removes the
+     map (placeholder only, no map request). Map tiles are never cached
+     by the service worker.
    - The result is stored in localStorage on this device, with a
      timestamp, and can be removed any time with
      "Turn off location tracking".
@@ -819,6 +836,85 @@ function clearLocation() {
   renderSettings();
 }
 
+// --- Small map box -----------------------------------------------------
+// Build the OpenStreetMap embed + bigger-map URLs for a location.
+// Coordinates are validated first; anything invalid returns null, so a
+// broken/imported location can never produce a map request.
+function buildLocationMapUrls(location) {
+  if (!location) return null;
+  const latitude = Number(location.latitude);
+  const longitude = Number(location.longitude);
+  if (!isFinite(latitude) || latitude < -90 || latitude > 90) return null;
+  if (!isFinite(longitude) || longitude < -180 || longitude > 180) return null;
+
+  const zoom = Math.min(19, Math.max(1,
+    Math.round(Number(CONFIG.location.mapZoom) || 15)));
+  const span = Math.min(1, Math.max(0.001,
+    Number(CONFIG.location.mapSpanDegrees) || 0.02));
+  // Longitude degrees get narrower near the poles; widen the box a
+  // little there so the marker stays centred. Clamp to valid ranges.
+  const cosLat = Math.max(0.2, Math.cos(latitude * Math.PI / 180));
+  const halfLat = span / 2;
+  const halfLon = span / (2 * cosLat);
+  function clamp(value, min, max) { return Math.min(max, Math.max(min, value)); }
+  // Centre the box on a clamped latitude so polar coordinates still
+  // produce a non-empty box (the marker keeps the true coordinates).
+  const centreLat = clamp(latitude, -85 + halfLat, 85 - halfLat);
+  const bbox = [
+    clamp(longitude - halfLon, -180, 180).toFixed(6),
+    (centreLat - halfLat).toFixed(6),
+    clamp(longitude + halfLon, -180, 180).toFixed(6),
+    (centreLat + halfLat).toFixed(6)
+  ].join(",");
+
+  const embedParams = new URLSearchParams({
+    bbox: bbox,
+    layer: "mapnik",
+    marker: latitude.toFixed(6) + "," + longitude.toFixed(6)
+  });
+  const pageParams = new URLSearchParams({
+    mlat: latitude.toFixed(6),
+    mlon: longitude.toFixed(6)
+  });
+  return {
+    embedUrl: CONFIG.location.mapEmbedUrl + "?" + embedParams.toString(),
+    biggerUrl: CONFIG.location.mapPageUrl + "?" + pageParams.toString() +
+      "#map=" + zoom + "/" + latitude.toFixed(6) + "/" + longitude.toFixed(6)
+  };
+}
+
+// The map box inside the location card. Tracking ON + valid coordinates:
+// live OpenStreetMap box with marker. Otherwise a plain placeholder and
+// NO map request is made.
+function renderLocationMap(location, place) {
+  const urls = buildLocationMapUrls(location);
+  if (!urls) {
+    return el("div", "location-map-placeholder",
+      "🗺️ Map will appear here when you tap “Use my location”");
+  }
+  const wrap = el("div", "location-map-wrap");
+  const frame = document.createElement("iframe");
+  frame.className = "location-map";
+  frame.src = urls.embedUrl;
+  frame.title = "Map showing your location" + (place ? " — " + place : "");
+  frame.loading = "lazy";
+  frame.referrerPolicy = "no-referrer";
+  const height = Math.min(360, Math.max(160,
+    Math.round(Number(CONFIG.location.mapHeightPx) || 220)));
+  frame.style.height = height + "px";
+  wrap.appendChild(frame);
+
+  const caption = el("p", "muted location-map-caption",
+    "Map from OpenStreetMap. The marker shows your last tracked location. ");
+  const bigger = el("a", null, "Open bigger map");
+  bigger.href = urls.biggerUrl;
+  bigger.target = "_blank";
+  bigger.rel = "noopener noreferrer";
+  caption.appendChild(bigger);
+  wrap.appendChild(caption);
+  return wrap;
+}
+
 // The prominent Location card at the top of Home.
 function renderLocationCard() {
   const card = el("div", "card location-card");
@@ -871,6 +967,11 @@ function renderLocationCard() {
         "Or type your country and region yourself in Settings."));
   }
 
+  // Small map box: live map with marker while tracking is ON,
+  // placeholder (and no map request) while OFF. Re-rendering the card
+  // on update/clear automatically updates or removes the map.
+  card.appendChild(renderLocationMap(location, place));
+
   // Plain consent notice, always shown before the buttons so every user
   // knows exactly what will happen before they tap anything.
   card.appendChild(el("p", "location-notice",
@@ -879,9 +980,10 @@ function renderLocationCard() {
     "readings are for where you stay. You can turn it off anytime with " +
     "“Turn off location tracking”. Location is checked only when you tap " +
     "the button — it is not tracked continuously or in the background. " +
-    "Your coordinates stay on this device; the only exception is one " +
-    "place-name lookup to OpenStreetMap when you tap the button. Nothing " +
-    "is asked when the app opens."));
+    "Your coordinates stay on this device; the only exceptions are one " +
+    "place-name lookup to OpenStreetMap when you tap the button, and " +
+    "the small map above, whose tiles load from OpenStreetMap only " +
+    "while tracking is ON. Nothing is asked when the app opens."));
 
   const buttons = el("div", "btn-row");
   const useBtn = el("button", "btn", location ? "Update my location" : "Use my location");
@@ -2421,8 +2523,9 @@ function renderSettings() {
   consentCard.appendChild(el("h2", null, "🔒 Your privacy choices"));
   consentCard.appendChild(el("p", "muted",
     "There is no account and no server. Your data stays in this browser. " +
-    "The only exception: one place-name lookup to OpenStreetMap when you " +
-    "tap \u201cUse my location\u201d on Home. These choices are saved on this " +
+    "The only exceptions: one place-name lookup to OpenStreetMap when you " +
+    "tap \u201cUse my location\u201d on Home, and the small map box shown " +
+    "while location tracking is ON. These choices are saved on this " +
     "device for a future version."));
 
   function consentRow(key, title, description) {
@@ -2577,7 +2680,7 @@ function renderSettings() {
   securityCard.appendChild(el("h2", null, "🛡️ Safety and privacy"));
   const points = [
     "No accounts, no server, no tracking. Data stays in this browser; the only " +
-      "network request is the optional OpenStreetMap place-name lookup after you " +
+      "network requests are the optional OpenStreetMap place-name lookup and map box after you " +
       "tap \u201cUse my location\u201d.",
     "Strict Content Security Policy; user text is never rendered as HTML, so it cannot run as code.",
     "All inputs are validated (ranges, lengths, fixed option lists); imports are schema-checked.",
@@ -2873,10 +2976,10 @@ function assistantAnswer(rawText) {
   // --- How to use the app (guide answers) ---
   if (/how (do|to)|where|install|download|offline|backup|export|import|location|gps|factor|calculate|unit|household|report|chart|year|month.*bar|add activit|use (the|this) app|guide/.test(text)) {
     if (/install|download|home screen/.test(text)) return { text: "To install ECO TRACK free: on Android open it in Chrome and tap Install app in Settings. On iPhone open it in Safari, tap Share, then Add to Home Screen. It then opens like an app and works offline.", actions: [] };
-    if (/location|gps|place|coordinate/.test(text)) return { text: "Location is optional. On Home, the card shows Location tracking: OFF. Tap Use my location and allow permission only if you want readings named for your place. It is checked only when you tap, never in the background, and Turn off location tracking clears it. You can also type country and region in Settings.", actions: [] };
+    if (/location|gps|place|coordinate/.test(text)) return { text: "Location is optional. On Home, the card shows Location tracking: OFF. Tap Use my location and allow permission only if you want readings named for your place. It is checked only when you tap, never in the background. While it is ON a small OpenStreetMap map with a marker shows in the card; Turn off location tracking clears it and removes the map. You can also type country and region in Settings.", actions: [] };
     if (/backup|export|import|save my data|transfer/.test(text)) return { text: "In Settings you can Download backup (a file with all your data) and Bring back a backup to restore it. Keep the backup file somewhere safe — your data lives only on this device, so a backup protects it if the phone is lost.", actions: [] };
     if (/factor|calculate|formula|how.*(number|result|carbon)/.test(text)) return { text: "Every result is amount × factor. Example: 1 unit of electricity × 0.716 = 0.716 kgCO₂e. Open How we calculate to see every factor and its version. Factors are early pilot estimates (" + CONFIG.factorVersion + "), never invented on the spot." + uncertainty, actions: [] };
-    if (/offline|internet|without net/.test(text)) return { text: "Yes, ECO TRACK works offline after it has loaded once, especially if installed to your home screen. Your data is stored on this device. Only the optional place-name lookup needs internet, and only when you tap Use my location.", actions: [] };
+    if (/offline|internet|without net/.test(text)) return { text: "Yes, ECO TRACK works offline after it has loaded once, especially if installed to your home screen. Your data is stored on this device. Only the optional place-name lookup and the small location map need internet, and only after you tap Use my location.", actions: [] };
     if (/household|family|people|per person/.test(text)) return { text: "Set household size in Settings (About you). Per-person numbers divide the household total by that many people, so homes of different sizes can compare fairly. Your household is currently " + stats.household + ".", actions: [] };
     if (/chart|year|12 month|graph/.test(text)) return { text: "The Home chart shows the last 12 months — one full year. Tap Years to see one bar for each year of use: Year 1, Year 2, Year 3 and so on. Report has more pictures: donut, trend, records and Eco Score breakdown.", actions: [] };
     if (/report|csv|download.*report/.test(text)) return { text: "Open Report for graphical statistics from your results — totals, biggest source, 12-month trend, year-by-year, best and highest month, Eco Score breakdown and completeness. You can also download a monthly CSV file there.", actions: [] };

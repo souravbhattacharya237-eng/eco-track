@@ -221,6 +221,12 @@ th{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute
 .location-status.is-off{background:#fff;color:var(--muted);border-color:var(--line)}
 .location-status.is-on{background:linear-gradient(120deg,#12a05e,var(--teal));color:#fff;border-color:transparent;box-shadow:0 5px 13px rgba(10,107,70,.3)}
 .location-notice{background:rgba(255,255,255,.9);border:1px solid var(--green-mid);border-radius:13px;padding:12px 14px;font-size:14px;margin:13px 0 0}
+/* Small live-location map box (only rendered while tracking is ON) */
+.location-map-wrap{margin:13px 0 0}
+.location-map{display:block;width:100%;height:220px;border:1px solid var(--green-mid);border-radius:16px;background:#e8f3ec;box-shadow:0 8px 20px rgba(10,80,55,.14)}
+.location-map-caption{margin:7px 2px 0;font-size:13px}
+.location-map-caption a{color:var(--green-dark);font-weight:700}
+.location-map-placeholder{margin:13px 0 0;min-height:120px;display:flex;align-items:center;justify-content:center;text-align:center;padding:18px;border:2px dashed var(--green-mid);border-radius:16px;background:rgba(255,255,255,.65);color:var(--muted);font-weight:700}
 .footer{max-width:980px;margin:0 auto;padding:8px 18px 36px;color:var(--muted);font-size:13px;text-align:center}
 .footer a{color:var(--green-dark);font-weight:700}
 ul.tight{margin:6px 0;padding-left:20px}

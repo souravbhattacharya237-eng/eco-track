@@ -5,8 +5,9 @@
 The safest data is data that never leaves the device. This MVP is a
 **client-only static app**: no accounts, no server, no database, no analytics,
 no trackers. Activity data is stored only in the visitor's own browser
-(`localStorage`). The **single network request** the app can make is the
-optional reverse-geocode lookup to OpenStreetMap Nominatim, and only after
+(`localStorage`). The **only network requests** the app can make are the
+optional reverse-geocode lookup to OpenStreetMap Nominatim and the small
+OpenStreetMap map box shown while location tracking is ON, and only after
 the user taps “Use my location” and grants the browser's permission prompt;
 location is never requested on page load.
 
@@ -15,10 +16,10 @@ location is never requested on page load.
 - **Strict Content Security Policy** (`index.html`): `default-src 'self'`,
   `script-src 'self'`, `style-src 'self'`,
   `connect-src 'self' https://nominatim.openstreetmap.org`,
-  `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'`.
-  No inline scripts, no CDN, no external fonts — nothing third-party can
-  load, and the only external address the app may contact is Nominatim
-  for the tap-only location lookup above.
+  `frame-src https://www.openstreetmap.org` (map box only, while
+  location tracking is ON), `object-src 'none'`, `base-uri 'none'`,
+  `frame-ancestors 'none'`. No inline scripts, no CDN, no external
+  fonts — nothing else third-party can load.
 - **No HTML injection:** user-typed text is only ever rendered with
   `textContent` / DOM APIs. There is no `innerHTML`, no `eval`, and no
   string-built markup anywhere in `app.js`, so stored text cannot execute
@@ -40,8 +41,12 @@ location is never requested on page load.
   storage, displayed rounded to 3 decimals with the last tracked time,
   sent only to the one Nominatim endpoint above with a timeout/abort,
   and the response fields are type- and length-checked and rendered
-  with `textContent` only. “Turn off location tracking” stops it and
-  removes the stored location.
+  with `textContent` only. While ON, a small OpenStreetMap map box
+  (iframe, coordinates validated before the URL is built, lazy-loaded,
+  `no-referrer`) shows a marker; its tiles come from OpenStreetMap and
+  are never cached by the service worker. While OFF only a placeholder
+  is rendered and no map request is made. “Turn off location
+  tracking” stops it, removes the map, and removes the stored location.
 - **Delete/export controls:** users can export all data as JSON and delete
   everything from the device at any time (Settings → Your data).
 

@@ -17,11 +17,13 @@
 "use strict";
 
 // Bump this version whenever the app shell files change.
+// v10: small OpenStreetMap map box in location card (ON only; tiles
+// are cross-origin and are NEVER cached by this worker).
 // v8: AI Assistant section (on-device, private, no data sent out).
 // v6: chart shows last 12 months + Years view (Year 1, 2, 3...).
 // v5: nav fix — nav.js added; app.js/index/styles now network-first so
 // phones never mix a new page with an old cached script (dead buttons).
-const CACHE_VERSION = "eco-track-v9";
+const CACHE_VERSION = "eco-track-v10";
 
 // The complete list of files that may be cached. Nothing else is cached.
 const APP_SHELL = [
@@ -79,6 +81,8 @@ self.addEventListener("fetch", function (event) {
   } catch (error) {
     return;
   }
+  // Cross-origin requests (OpenStreetMap map tiles / place-name lookup)
+  // are left completely alone: never cached, never stored.
   if (url.origin !== self.location.origin) return;
 
   const path = url.pathname;

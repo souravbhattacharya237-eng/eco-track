@@ -9,9 +9,10 @@ footprint with transparent, traceable pilot calculations.
 This repository contains the **first working MVP**: a secure, static web app
 (no build step, no server, no accounts) designed for free hosting on
 **GitHub Pages**. Your data stays in your browser on your device. The only
-exception is the optional location feature: if you tap “Use my location”,
-your coordinates are sent once to OpenStreetMap to look up the place name
-(see *Location* below).
+exceptions are the optional location feature: if you tap “Use my location”,
+your coordinates are sent once to OpenStreetMap to look up the place name,
+and while location tracking is ON a small map box loads tiles from
+OpenStreetMap (see *Location* below).
 
 > **Honest scope:** pilot estimates only. ECO TRACK does not provide certified
 > carbon inventories, regulatory assurance, third-party verification, or legal
@@ -25,7 +26,9 @@ your coordinates are sent once to OpenStreetMap to look up the place name
   by default. Tap “Use my location”, allow permission, and the status
   becomes **“Location tracking: ON”** with your city/region/country,
   coordinates (rounded to 3 decimals), accuracy and last tracked time,
-  so readings are clearly for your place. Checked only when tapped —
+  plus a **small map box with a marker** at your location, so readings
+  are clearly for your place. While OFF, the box is only a placeholder
+  and no map is loaded. Checked only when tapped —
   never continuously or in the background, never asked on load.
   “Turn off location tracking” stops it and clears the stored location;
   manual country/region in Settings is the fallback.
@@ -170,9 +173,11 @@ visitor will see readings labelled for somewhere they are not.
 ### Change the location lookup
 
 Location settings live in `CONFIG.location` in `app.js`: the reverse-geocode
-URL, displayed coordinate decimals, and timeouts. If you change
+URL, map embed/page URLs, `mapZoom`, `mapHeightPx`, `mapSpanDegrees`,
+displayed coordinate decimals, and timeouts. If you change
 `geocodeUrl`, you must also change the `connect-src` address in
-`index.html` to match, or the browser's security policy will block it.
+`index.html` to match; if you change the map URLs, change `frame-src`
+there too, or the browser's security policy will block them.
 Remember to bump `CACHE_VERSION` in `service-worker.js` after editing
 shell files, so installed apps download the new version.
 
@@ -182,9 +187,11 @@ shell files, so installed apps download the new version.
    page with `textContent` only, which is what stops typed text from running
    as code. Keep it that way.
 2. **No external scripts, fonts or trackers.** The security policy in
-   `index.html` blocks them on purpose. Its only external allowance is
+   `index.html` blocks them on purpose. Its only external allowances are
    `connect-src https://nominatim.openstreetmap.org` for the optional,
-   tap-only location place-name lookup — keep it that narrow.
+   tap-only place-name lookup and
+   `frame-src https://www.openstreetmap.org` for the small map box shown
+   only while location tracking is ON — keep them that narrow.
 3. **Test after editing:** open the app, add one activity of each type, check
    the dashboard, history, report CSV and settings export still work. If the
    page goes blank, undo your last change (GitHub keeps every version).
@@ -210,8 +217,12 @@ for where you stay, and that you can turn it off anytime.
    city/region/country name. If that lookup fails, the coordinates are
    still saved and shown.
 3. The status becomes **“Location tracking: ON”** and the card shows
-   the place, coordinates rounded to 3 decimals, accuracy in metres
-   and the last tracked time, and the dashboard states
+   the place, coordinates rounded to 3 decimals, accuracy in metres,
+   the last tracked time, and a **small map box** (OpenStreetMap embed,
+   marker at your coordinates, “Open bigger map” link) — map tiles load
+   from OpenStreetMap only while tracking is ON, and that request
+   contains the coordinates. While OFF, only a placeholder is shown and
+   no map request is made; tiles are never cached. The dashboard states
    that readings/calculations are for that place. The profile
    country/region are updated to match. Note the pilot emission factors
    themselves are still the labelled pilot set (see Factors) — location
