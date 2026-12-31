@@ -1537,6 +1537,490 @@ function buildMonthlyCsv(monthKey) {
   return lines.join("\n");
 }
 
+/* =====================================================================
+   10b. REPORT STATISTICS — pictures of the user's own results
+   ---------------------------------------------------------------------
+   Everything below is worked out ONLY from activities the user added.
+   Charts are plain CSS bars and one SVG donut — no chart library, no
+   external files. Every picture also says its numbers in words, so it
+   makes sense without colour and for screen readers.
+   To change chart colours/icons, edit CATEGORY_STYLE just below.
+   ===================================================================== */
+
+const CATEGORY_STYLE = {
+  electricity: { icon: "⚡", color: "#e8a100" },
+  transport:   { icon: "🚌", color: "#1283a8" },
+  water:       { icon: "💧", color: "#1d7fd1" },
+  waste:       { icon: "🗑️", color: "#0e7a4d" }
+};
+
+function previousMonthKey(monthKey) {
+  const parts = monthKey.split("-");
+  const d = new Date(Number(parts[0]), Number(parts[1]) - 2, 1);
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+}
+
+function daysInMonth(monthKey) {
+  const parts = monthKey.split("-");
+  return new Date(Number(parts[0]), Number(parts[1]), 0).getDate();
+}
+
+// The 12 months ending with the chosen report month, oldest first.
+function monthsEndingWith(monthKey) {
+  const parts = monthKey.split("-");
+  const months = [];
+  for (let i = 11; i >= 0; i--) {
+    const d = new Date(Number(parts[0]), Number(parts[1]) - 1 - i, 1);
+    const key = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+    const totals = monthTotals(key);
+    months.push({ key: key, carbonKg: totals.carbonKg, recordCount: totals.recordCount });
+  }
+  return months;
+}
+
+// Simple 0–100 guide score: at/below "good" = 100, at/above "high" = 0.
+function guideScore(valuePerPerson, good, high) {
+  if (!isFinite(valuePerPerson)) return null;
+  const score = 100 - ((valuePerPerson - good) / (high - good)) * 100;
+  return Math.round(Math.max(0, Math.min(100, score)));
+}
+
+// All the numbers the Report pictures need, for one chosen month.
+function reportStats(monthKey) {
+  const totals = monthTotals(monthKey);
+  const prevTotals = monthTotals(previousMonthKey(monthKey));
+  const household = Math.max(1, state.profile.householdSize || 1);
+  const monthActivities = activitiesInMonth(monthKey);
+  const exactCount = monthActivities.filter(function (a) {
+    return CONFIG.sources[a.source].measured;
+  }).length;
+  const categoriesUsed = CATEGORIES.filter(function (c) {
+    return totals.byCategory[c].count > 0;
+  });
+
+  // Biggest carbon source this month (top driver), if any.
+  let topCategory = null;
+  CATEGORIES.forEach(function (c) {
+    if (totals.byCategory[c].carbonKg > 0 &&
+        (!topCategory ||
+         totals.byCategory[c].carbonKg > totals.byCategory[topCategory].carbonKg)) {
+      topCategory = c;
+    }
+  });
+
+  // Best / worst month ever (only months where something was added).
+  const monthKeys = [];
+  state.activities.forEach(function (a) {
+    const key = monthKeyOf(a.date);
+    if (monthKeys.indexOf(key) === -1) monthKeys.push(key);
+  });
+  monthKeys.sort();
+  let bestMonth = null, worstMonth = null, allCarbon = 0;
+  monthKeys.forEach(function (key) {
+    const t = monthTotals(key);
+    allCarbon += t.carbonKg;
+    if (!bestMonth || t.carbonKg < bestMonth.carbonKg) {
+      bestMonth = { key: key, carbonKg: t.carbonKg };
+    }
+    if (!worstMonth || t.carbonKg > worstMonth.carbonKg) {
+      worstMonth = { key: key, carbonKg: t.carbonKg };
+    }
+  });
+
+  // Eco Score breakdown (simple guide bars; missing type = no bar score).
+  const perPerson = function (value) { return value / household; };
+  const breakdown = [
+    { label: "🌍 Carbon (30%)", score: totals.recordCount
+        ? guideScore(perPerson(totals.carbonKg),
+            CONFIG.ecoScore.goodKgPerPersonMonth,
+            CONFIG.ecoScore.highKgPerPersonMonth) : null },
+    { label: "🗑️ Waste (25%)", score: totals.byCategory.waste.count
+        ? guideScore(perPerson(totals.byCategory.waste.quantity), 5, 30) : null },
+    { label: "💧 Water (20%)", score: totals.byCategory.water.count
+        ? guideScore(perPerson(totals.byCategory.water.quantity), 2000, 6000) : null },
+    { label: "⚡ Energy (15%)", score: totals.byCategory.electricity.count
+        ? guideScore(perPerson(totals.byCategory.electricity.quantity), 100, 400) : null },
+    { label: "🚌 Travel (10%)", score: totals.byCategory.transport.count
+        ? guideScore(perPerson(totals.byCategory.transport.carbonKg), 10, 100) : null }
+  ];
+
+  return {
+    totals: totals,
+    prevTotals: prevTotals,
+    household: household,
+    exactCount: exactCount,
+    guessCount: totals.recordCount - exactCount,
+    categoriesUsed: categoriesUsed,
+    completenessPct: Math.round((categoriesUsed.length / CATEGORIES.length) * 100),
+    topCategory: topCategory,
+    bestMonth: bestMonth,
+    worstMonth: worstMonth,
+    activeMonths: monthKeys.length,
+    averagePerActiveMonth: monthKeys.length ? allCarbon / monthKeys.length : null,
+    averagePerDay: totals.carbonKg / daysInMonth(monthKey),
+    perPersonKg: perPerson(totals.carbonKg),
+    breakdown: breakdown
+  };
+}
+
+// One labelled horizontal bar. Value is always written in words too.
+function statBar(label, valueText, pct, color) {
+  const wrap = el("div", "stat-bar-row");
+  const head = el("div", "stat-bar-head");
+  head.appendChild(el("span", null, label));
+  head.appendChild(el("span", "stat-bar-value", valueText));
+  wrap.appendChild(head);
+  const track = el("div", "stat-track");
+  track.setAttribute("role", "img");
+  track.setAttribute("aria-label", label + ": " + valueText);
+  const fill = el("div", "stat-fill");
+  fill.style.width = Math.max(0, Math.min(100, pct)) + "%";
+  if (color) fill.style.background = color;
+  track.appendChild(fill);
+  wrap.appendChild(track);
+  return wrap;
+}
+
+// Donut of carbon share by category (SVG circles, no library).
+function carbonDonut(totals) {
+  const size = 170, radius = 62, stroke = 30;
+  const circumference = 2 * Math.PI * radius;
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 " + size + " " + size);
+  svg.setAttribute("class", "donut");
+  svg.setAttribute("role", "img");
+  const parts = CATEGORIES.filter(function (c) {
+    return totals.byCategory[c].carbonKg > 0;
+  }).map(function (c) {
+    const share = totals.carbonKg > 0
+      ? totals.byCategory[c].carbonKg / totals.carbonKg : 0;
+    return { category: c, share: share,
+      text: CATEGORY_LABELS[c] + " " + Math.round(share * 100) + "% (" +
+        formatNumber(totals.byCategory[c].carbonKg, 1) + " kgCO₂e)" };
+  });
+  svg.setAttribute("aria-label", "Donut chart of carbon by type: " +
+    (parts.length ? parts.map(function (p) { return p.text; }).join(", ")
+                  : "nothing added yet"));
+
+  const bg = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+  bg.setAttribute("cx", size / 2); bg.setAttribute("cy", size / 2);
+  bg.setAttribute("r", radius); bg.setAttribute("fill", "none");
+  bg.setAttribute("stroke", "#e3efe7"); bg.setAttribute("stroke-width", stroke);
+  svg.appendChild(bg);
+
+  let offset = 0;
+  parts.forEach(function (part) {
+    const seg = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+    seg.setAttribute("cx", size / 2); seg.setAttribute("cy", size / 2);
+    seg.setAttribute("r", radius); seg.setAttribute("fill", "none");
+    seg.setAttribute("stroke", CATEGORY_STYLE[part.category].color);
+    seg.setAttribute("stroke-width", stroke);
+    seg.setAttribute("stroke-dasharray",
+      (part.share * circumference) + " " + circumference);
+    seg.setAttribute("stroke-dashoffset", String(-offset * circumference));
+    seg.setAttribute("transform", "rotate(-90 " + (size / 2) + " " + (size / 2) + ")");
+    svg.appendChild(seg);
+    offset += part.share;
+  });
+
+  const centre = document.createElementNS("http://www.w3.org/2000/svg", "text");
+  centre.setAttribute("x", size / 2); centre.setAttribute("y", size / 2 - 4);
+  centre.setAttribute("text-anchor", "middle");
+  centre.setAttribute("class", "donut-centre");
+  centre.textContent = formatNumber(totals.carbonKg, 0);
+  svg.appendChild(centre);
+  const centreSub = document.createElementNS("http://www.w3.org/2000/svg", "text");
+  centreSub.setAttribute("x", size / 2); centreSub.setAttribute("y", size / 2 + 16);
+  centreSub.setAttribute("text-anchor", "middle");
+  centreSub.setAttribute("class", "donut-centre-sub");
+  centreSub.textContent = "kgCO₂e total";
+  svg.appendChild(centreSub);
+  return svg;
+}
+
+// Small vertical bar chart (12 months, or years) for the Report.
+function miniBarChart(bars, ariaPrefix) {
+  const maxCarbon = Math.max.apply(null,
+    bars.map(function (b) { return b.carbonKg; }).concat([1]));
+  const chart = el("div", "chart" + (bars.length > 12 ? " chart-many" : ""));
+  chart.setAttribute("role", "img");
+  chart.setAttribute("aria-label", ariaPrefix + ": " +
+    bars.map(function (b) { return b.aria; }).join(", "));
+  bars.forEach(function (b) {
+    const col = el("div", "bar-col");
+    col.title = b.aria;
+    col.appendChild(el("div", "bar-val",
+      b.recordCount ? formatNumber(b.carbonKg, 0) : "—"));
+    const bar = el("div", "bar");
+    bar.style.height =
+      Math.max(3, Math.round((b.carbonKg / maxCarbon) * 100)) + "px";
+    col.appendChild(bar);
+    col.appendChild(el("div", "bar-lab", b.label));
+    col.appendChild(el("div", "bar-sub", b.subLabel));
+    chart.appendChild(col);
+  });
+  return chart;
+}
+
+// Plain words for change vs an earlier period. Less carbon = good.
+function changeText(currentKg, earlierKg, earlierLabel) {
+  if (!earlierKg) {
+    return "No activities added in " + earlierLabel +
+      ", so there is nothing to compare with yet.";
+  }
+  const diff = currentKg - earlierKg;
+  const pct = Math.round(Math.abs(diff / earlierKg) * 100);
+  if (pct === 0) return "About the same carbon as " + earlierLabel + ".";
+  if (diff < 0) {
+    return "▼ " + pct + "% less carbon than " + earlierLabel +
+      " — well done, keep going.";
+  }
+  return "▲ " + pct + "% more carbon than " + earlierLabel +
+    ". Small savings in your biggest type will help most.";
+}
+
+// The graphical statistics cards shown under the monthly report table.
+function renderReportStats(monthKey) {
+  const stats = reportStats(monthKey);
+  const totals = stats.totals;
+  const wrap = el("div");
+  const hasData = totals.recordCount > 0;
+
+  /* --- Totals cards with icons --- */
+  const totalsCard = el("div", "card");
+  totalsCard.appendChild(el("h3", null,
+    "📊 Your numbers — " + monthLabel(monthKey)));
+  totalsCard.appendChild(el("p", "explain",
+    "Everything below comes only from what you added. " +
+    "Household of " + stats.household + "."));
+  if (!hasData) {
+    totalsCard.appendChild(el("p", "empty",
+      "Nothing added in this month yet. Add an activity and your " +
+      "charts and statistics will appear here."));
+  } else {
+    const grid = el("div", "grid grid-4");
+    CATEGORIES.forEach(function (c) {
+      const bucket = totals.byCategory[c];
+      grid.appendChild(metricCard(
+        CATEGORY_STYLE[c].icon + " " + CATEGORY_LABELS[c],
+        bucket.count
+          ? formatNumber(bucket.quantity, c === "waste" ? 1 : 0) +
+            " " + unitFor(c)
+          : null,
+        bucket.count
+          ? formatNumber(bucket.carbonKg, 1) + " kgCO₂e · " +
+            formatNumber(bucket.quantity / stats.household, 1) + " " +
+            unitFor(c) + " for each person · " + bucket.count +
+            (bucket.count === 1 ? " activity" : " activities")
+          : "Nothing added for this type this month.",
+        null));
+    });
+    totalsCard.appendChild(grid);
+    totalsCard.appendChild(el("p", null,
+      "🌍 Total carbon: " + formatNumber(totals.carbonKg, 1) +
+      " kgCO₂e · " + formatNumber(stats.perPersonKg, 1) +
+      " kgCO₂e for each person · about " +
+      formatNumber(stats.averagePerDay, 1) + " kgCO₂e a day."));
+    if (stats.topCategory) {
+      const top = totals.byCategory[stats.topCategory];
+      const share = totals.carbonKg > 0
+        ? Math.round((top.carbonKg / totals.carbonKg) * 100) : 0;
+      totalsCard.appendChild(el("p", null,
+        "🎯 Biggest source: " + CATEGORY_STYLE[stats.topCategory].icon +
+        " " + CATEGORY_LABELS[stats.topCategory] + " — " + share +
+        "% of your carbon (" + formatNumber(top.carbonKg, 1) +
+        " kgCO₂e). Small savings here help the most."));
+    }
+    totalsCard.appendChild(el("p", "muted",
+      changeText(totals.carbonKg, stats.prevTotals.carbonKg,
+        monthLabel(previousMonthKey(monthKey)))));
+    const lastYearKey = String(Number(monthKey.slice(0, 4)) - 1);
+    totalsCard.appendChild(el("p", "muted",
+      changeText(yearTotals(monthKey.slice(0, 4)).carbonKg,
+        yearTotals(lastYearKey).carbonKg, lastYearKey + " (full year)")));
+  }
+  wrap.appendChild(totalsCard);
+
+  /* --- Carbon share donut + bars + activity counts --- */
+  const shareCard = el("div", "card");
+  shareCard.appendChild(el("h3", null, "🍩 Where your carbon comes from"));
+  shareCard.appendChild(el("p", "explain",
+    "The ring and bars show each type's share of this month's carbon. " +
+    "Bigger share means a bigger chance to save."));
+  if (!hasData || totals.carbonKg <= 0) {
+    shareCard.appendChild(el("p", "empty",
+      "Nothing to show yet — add an activity for this month."));
+  } else {
+    const donutRow = el("div", "donut-row");
+    donutRow.appendChild(carbonDonut(totals));
+    const legend = el("ul", "donut-legend");
+    CATEGORIES.forEach(function (c) {
+      const bucket = totals.byCategory[c];
+      const share = Math.round((bucket.carbonKg / totals.carbonKg) * 100);
+      const item = el("li");
+      const swatch = el("span", "swatch");
+      swatch.style.background = CATEGORY_STYLE[c].color;
+      item.appendChild(swatch);
+      item.appendChild(document.createTextNode(
+        CATEGORY_STYLE[c].icon + " " + CATEGORY_LABELS[c] + " — " +
+        share + "% · " + formatNumber(bucket.carbonKg, 1) + " kgCO₂e · " +
+        bucket.count + (bucket.count === 1 ? " activity" : " activities")));
+      legend.appendChild(item);
+    });
+    donutRow.appendChild(legend);
+    shareCard.appendChild(donutRow);
+    CATEGORIES.forEach(function (c) {
+      const bucket = totals.byCategory[c];
+      const share = (bucket.carbonKg / totals.carbonKg) * 100;
+      shareCard.appendChild(statBar(
+        CATEGORY_STYLE[c].icon + " " + CATEGORY_LABELS[c],
+        Math.round(share) + "% · " +
+          formatNumber(bucket.carbonKg, 1) + " kgCO₂e",
+        share, CATEGORY_STYLE[c].color));
+    });
+  }
+  wrap.appendChild(shareCard);
+
+  /* --- 12-month trend + years chart --- */
+  const trendCard = el("div", "card");
+  trendCard.appendChild(el("h3", null, "📈 Carbon trend — 12 months"));
+  trendCard.appendChild(el("p", "explain",
+    "Each bar is one month, ending with " + monthLabel(monthKey) +
+    ". Shorter bars are better. Months with nothing added show a dash."));
+  trendCard.appendChild(miniBarChart(
+    monthsEndingWith(monthKey).map(function (m) {
+      return { carbonKg: m.carbonKg, recordCount: m.recordCount,
+        label: monthLabel(m.key).split(" ")[0], subLabel: m.key.slice(0, 4),
+        aria: monthLabel(m.key) + ": " + (m.recordCount
+          ? formatNumber(m.carbonKg, 1) + " kgCO₂e" : "nothing added") };
+    }),
+    "Bar chart of monthly carbon for 12 months"));
+  const years = yearlyCarbon();
+  trendCard.appendChild(el("h3", null, "📅 Carbon — year by year"));
+  if (!years.length) {
+    trendCard.appendChild(el("p", "empty",
+      "Nothing added yet. Your first year will appear here."));
+  } else {
+    trendCard.appendChild(el("p", "explain",
+      "Each bar is one full year. Year 1 is the year you started."));
+    trendCard.appendChild(miniBarChart(
+      years.map(function (y) {
+        return { carbonKg: y.carbonKg, recordCount: y.recordCount,
+          label: String(y.year), subLabel: "Year " + y.yearNumber,
+          aria: "Year " + y.yearNumber + " (" + y.year + "): " +
+            (y.recordCount
+              ? formatNumber(y.carbonKg, 1) + " kgCO₂e" : "nothing added") };
+      }),
+      "Bar chart of carbon for each year"));
+  }
+  wrap.appendChild(trendCard);
+
+  /* --- Best / worst / averages --- */
+  const recordsCard = el("div", "card");
+  recordsCard.appendChild(el("h3", null, "🏆 Your records and averages"));
+  if (!stats.bestMonth) {
+    recordsCard.appendChild(el("p", "empty",
+      "Nothing added yet. Add activities and your best month, " +
+      "highest month and averages will appear here."));
+  } else {
+    const grid = el("div", "grid");
+    grid.appendChild(metricCard("🌟 Best month (lowest carbon)",
+      formatNumber(stats.bestMonth.carbonKg, 1) + " kgCO₂e",
+      monthLabel(stats.bestMonth.key), null));
+    grid.appendChild(metricCard("🔺 Highest month",
+      formatNumber(stats.worstMonth.carbonKg, 1) + " kgCO₂e",
+      monthLabel(stats.worstMonth.key), null));
+    grid.appendChild(metricCard("📆 Average a month",
+      formatNumber(stats.averagePerActiveMonth, 1) + " kgCO₂e",
+      "Across " + stats.activeMonths +
+        (stats.activeMonths === 1 ? " month" : " months") +
+        " with activities added", null));
+    grid.appendChild(metricCard("👤 Each person this month",
+      formatNumber(stats.perPersonKg, 1) + " kgCO₂e",
+      "About " + formatNumber(stats.averagePerDay / stats.household, 1) +
+        " kgCO₂e a day for each person", null));
+    recordsCard.appendChild(grid);
+  }
+  wrap.appendChild(recordsCard);
+
+  /* --- Eco Score ring + breakdown --- */
+  const scoreCard = el("div", "card");
+  scoreCard.appendChild(el("h3", null, "⭐ Eco Score — how it is made"));
+  scoreCard.appendChild(el("p", "explain",
+    "One simple score out of 100. Higher is better. The bars show " +
+    "each part. It is a guide only — always check the real numbers too."));
+  const score = ecoScore(monthKey);
+  if (score === null) {
+    scoreCard.appendChild(el("p", "empty",
+      "Not enough added yet for a score in " + monthLabel(monthKey) + "."));
+    scoreCard.appendChild(el("p", "muted",
+      "Add at least " + CONFIG.ecoScore.minRecordsThisMonth +
+      " activities in " + CONFIG.ecoScore.minCategoriesThisMonth +
+      " different types. We never score missing numbers as good or bad."));
+  } else {
+    const row = el("div", "score-ring");
+    const ring = el("div", "score-num", String(score.score));
+    ring.setAttribute("role", "img");
+    ring.setAttribute("aria-label",
+      "Eco Score " + score.score + " out of 100");
+    row.appendChild(ring);
+    row.appendChild(el("p", null,
+      formatNumber(score.perPersonKg, 1) +
+      " kgCO₂e for each person this month, from what you added."));
+    scoreCard.appendChild(row);
+  }
+  stats.breakdown.forEach(function (part) {
+    scoreCard.appendChild(statBar(part.label,
+      part.score === null ? "not added yet" : part.score + " / 100",
+      part.score === null ? 0 : part.score, null));
+  });
+  wrap.appendChild(scoreCard);
+
+  /* --- Exact vs guess + completeness --- */
+  const qualityCard = el("div", "card");
+  qualityCard.appendChild(el("h3", null, "✅ How complete are your numbers?"));
+  if (!hasData) {
+    qualityCard.appendChild(el("p", "empty",
+      "Nothing added this month, so there is nothing to check yet."));
+  } else {
+    const exactPct = Math.round((stats.exactCount / totals.recordCount) * 100);
+    qualityCard.appendChild(el("p", "explain",
+      "Exact numbers come from a meter or bill. Guesses are your own " +
+      "estimates. More exact numbers means you can trust the report more."));
+    const stack = el("div", "stack-bar");
+    stack.setAttribute("role", "img");
+    stack.setAttribute("aria-label",
+      "Exact numbers " + exactPct + " percent (" + stats.exactCount +
+      " activities), guesses " + (100 - exactPct) + " percent (" +
+      stats.guessCount + " activities)");
+    const exactSeg = el("div", "stack-exact");
+    exactSeg.style.width = exactPct + "%";
+    const guessSeg = el("div", "stack-guess");
+    guessSeg.style.width = (100 - exactPct) + "%";
+    stack.appendChild(exactSeg);
+    stack.appendChild(guessSeg);
+    qualityCard.appendChild(stack);
+    qualityCard.appendChild(el("p", null,
+      "✅ Exact: " + exactPct + "% (" + stats.exactCount +
+      ") · 🤔 Your guess: " + (100 - exactPct) + "% (" +
+      stats.guessCount + ")"));
+    qualityCard.appendChild(statBar("Types added this month",
+      stats.categoriesUsed.length + " of " + CATEGORIES.length +
+        " types (" + stats.completenessPct + "%)",
+      stats.completenessPct, null));
+    const missing = CATEGORIES.filter(function (c) {
+      return totals.byCategory[c].count === 0;
+    }).map(function (c) { return CATEGORY_LABELS[c]; });
+    qualityCard.appendChild(el("p", "muted", missing.length
+      ? "Still missing: " + missing.join(", ") +
+        ". Add these for the full picture."
+      : "All four types added — full picture for this month. Well done."));
+  }
+  wrap.appendChild(qualityCard);
+
+  return wrap;
+}
+
 function renderReport() {
   const root = document.getElementById("view-report");
   clearNode(root);
@@ -1633,6 +2117,10 @@ function renderReport() {
   buttons.appendChild(csvBtn);
   card.appendChild(buttons);
   root.appendChild(card);
+
+  // Graphical statistics from the user's own results (donut, bars,
+  // trend, records, Eco Score breakdown, completeness).
+  root.appendChild(renderReportStats(reportMonth));
 }
 
 /* =====================================================================

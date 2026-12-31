@@ -46,9 +46,15 @@ your coordinates are sent once to OpenStreetMap to look up the place name
 - Deterministic calculations with clearly-labelled pilot factors. Every result
   shows its factor, factor version, and measured vs estimated label.
 - History with category filter, edit and delete.
-- Monthly report with a yearly summary table (Year 1, Year 2, ...) and
-  CSV export (scope, method, assumptions, limitations
-  included; spreadsheet formula-injection safe).
+- Monthly report with **graphical statistics** from your own results:
+  totals cards (electricity / travel / water / waste, per person),
+  carbon-share donut and bars, biggest source, 12-month trend chart,
+  year-by-year chart and table (Year 1, Year 2, ...), best/highest
+  month, monthly and daily averages, Eco Score ring with breakdown
+  bars, exact-vs-guess share and completeness — all plain-language,
+  CSS/SVG only, numbers also written in words. Plus CSV export
+  (scope, method, assumptions, limitations included; spreadsheet
+  formula-injection safe).
 - "How we calculate" view showing every factor, for full transparency.
 - Recommendations grounded only in your logged data — no invented factors.
 - Settings: consent toggles, JSON export/import backup, delete all data.

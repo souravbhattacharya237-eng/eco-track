@@ -236,3 +236,22 @@ ul.tight li{margin:5px 0}
 .bar-sub{font-size:10px;color:var(--muted);text-align:center;line-height:1.15}
 .chart-many{overflow-x:auto;padding-bottom:6px}
 .chart-many .bar-col{flex:0 0 44px}
+
+/* Report statistics: donut, share bars, stacked exact/guess bar.
+   Colours per category live in CATEGORY_STYLE in app.js. */
+.donut-row{display:flex;gap:20px;align-items:center;flex-wrap:wrap;margin:8px 0 14px}
+.donut{width:170px;height:170px;flex-shrink:0}
+.donut-centre{font-size:30px;font-weight:800;fill:var(--green-dark)}
+.donut-centre-sub{font-size:12px;fill:var(--muted)}
+.donut-legend{list-style:none;margin:0;padding:0;display:grid;gap:8px;font-size:14px}
+.swatch{display:inline-block;width:14px;height:14px;border-radius:4px;margin-right:8px;vertical-align:-2px}
+.stat-bar-row{margin:0 0 12px}
+.stat-bar-head{display:flex;justify-content:space-between;gap:12px;font-size:14px;font-weight:700;margin-bottom:5px}
+.stat-bar-value{color:var(--muted);font-weight:600;text-align:right}
+.stat-track{height:16px;border-radius:999px;background:#e3efe7;overflow:hidden}
+.stat-fill{height:100%;border-radius:999px;min-width:0;
+  background:linear-gradient(90deg,#12a05e,var(--teal));
+  transition:width .3s ease}
+.stack-bar{display:flex;height:22px;border-radius:999px;overflow:hidden;background:#e3efe7;margin:10px 0}
+.stack-exact{background:linear-gradient(90deg,#12a05e,var(--teal))}
+.stack-guess{background:repeating-linear-gradient(45deg,#f2c14e 0 10px,#e8a100 10px 20px)}
