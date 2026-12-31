@@ -1,0 +1,60 @@
+# Security Policy — ECO TRACK
+
+## Design principle
+
+The safest data is data that never leaves the device. This MVP is a
+**client-only static app**: no accounts, no server, no database, no analytics,
+no trackers, and **zero network requests** after the page loads. Activity data
+is stored only in the visitor's own browser (`localStorage`).
+
+## Protections in place
+
+- **Strict Content Security Policy** (`index.html`): `default-src 'self'`,
+  `script-src 'self'`, `style-src 'self'`, `connect-src 'none'`,
+  `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'`.
+  No inline scripts, no CDN, no external fonts — nothing third-party can load.
+- **No HTML injection:** user-typed text is only ever rendered with
+  `textContent` / DOM APIs. There is no `innerHTML`, no `eval`, and no
+  string-built markup anywhere in `app.js`, so stored text cannot execute
+  as code (XSS-resistant by construction).
+- **Input validation everywhere:** quantities are range-checked, dates must
+  match `YYYY-MM-DD` and parse, text fields are length-limited, and every
+  category/mode/material/source must come from a fixed allow-list in the
+  `CONFIG` block. The same validation runs on data loaded from storage and
+  on imported backups (safe JSON parsing with schema checks, duplicate-ID
+  rejection, record and file-size limits).
+- **CSV formula-injection escaping:** exported cells beginning with
+  `=`, `+`, `-` or `@` are neutralised, and standard CSV quoting is applied.
+- **Referrer policy:** `no-referrer`. No secrets or API keys exist in the
+  client code — there is nothing to steal from the bundle.
+- **Delete/export controls:** users can export all data as JSON and delete
+  everything from the device at any time (Settings → Your data).
+
+## Honest limits — read this
+
+No software is 100% unhackable, and this MVP does not claim to be.
+
+- **Client-only means device security is the boundary.** Anyone with access
+  to the unlocked device/browser profile can view or delete the locally
+  stored data. Use a device lock; export backups to a safe place.
+- **Clearing browser data deletes the records.** There is no cloud copy to
+  recover from in this version.
+- **Public repository = visible code.** Hosting on GitHub Pages from a public
+  repo makes the source readable by anyone. That is normal for web apps
+  (browsers must receive the code to run it) and is not by itself a
+  vulnerability; rights are protected by the proprietary `LICENSE`. Never
+  commit secrets, passwords or personal data to the repo.
+- **Pilot factors:** calculations are labelled estimates with provenance and
+  uncertainty, not certified values. Do not present outputs as verified
+  environmental claims.
+- A future server version (accounts, sync, community/institution features)
+  will need its own review: authentication, row-level security, rate
+  limiting, backups, and jurisdiction-specific privacy/legal review, as set
+  out in the product blueprint.
+
+## Reporting a vulnerability
+
+Please report security issues privately to the repository owner
+(Sourav Bhattacharya) via GitHub, rather than opening a public issue with
+exploit details. Include steps to reproduce and the affected file/section.
+You will receive an acknowledgement, and fixes will be credited if you wish.

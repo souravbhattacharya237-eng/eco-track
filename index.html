@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'">
+<meta name="description" content="ECO TRACK — Measure. Understand. Improve. Your environmental impact, tracked privately on your device.">
+<title>ECO TRACK — Your Environmental Impact</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark" aria-hidden="true">E</div>
+    <div>
+      <h1>ECO TRACK</h1>
+      <p>Measure. Understand. Improve.</p>
+    </div>
+  </div>
+  <span class="privacy-pill">Private · on-device</span>
+</header>
+
+<nav class="tabs" aria-label="Main">
+  <button type="button" class="tab is-active" data-view="dashboard">Home</button>
+  <button type="button" class="tab" data-view="add">Add Activity</button>
+  <button type="button" class="tab" data-view="history">History</button>
+  <button type="button" class="tab" data-view="report">Report</button>
+  <button type="button" class="tab" data-view="factors">Factors</button>
+  <button type="button" class="tab" data-view="settings">Settings</button>
+</nav>
+
+<main id="app" class="wrap">
+  <section id="view-dashboard" class="view"></section>
+  <section id="view-add" class="view" hidden></section>
+  <section id="view-history" class="view" hidden></section>
+  <section id="view-report" class="view" hidden></section>
+  <section id="view-factors" class="view" hidden></section>
+  <section id="view-settings" class="view" hidden></section>
+</main>
+
+<footer class="footer">
+  <p>ECO TRACK MVP · Pilot estimates only — not a certified carbon inventory, regulatory assurance, or verification.</p>
+  <p>Your data stays in this browser on this device. Nothing is sent anywhere.</p>
+</footer>
+
+<script src="app.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,137 @@
+# ECO TRACK — Your Environmental Impact
+
+**Measure. Understand. Improve.**
+
+ECO TRACK helps individuals and households record everyday environmental
+activities — electricity, transport, water and waste — and understand their
+footprint with transparent, traceable pilot calculations.
+
+This repository contains the **first working MVP**: a secure, static web app
+(no build step, no server, no accounts) designed for free hosting on
+**GitHub Pages**. Your data stays in your browser on your device; nothing is
+sent anywhere.
+
+> **Honest scope:** pilot estimates only. ECO TRACK does not provide certified
+> carbon inventories, regulatory assurance, third-party verification, or legal
+> compliance determinations. See `docs/BLUEPRINT_NOTES.md`.
+
+## Features (MVP)
+
+- Onboarding/profile: name, country (default India), region (West Bengal),
+  household size, preferred units — stored on-device.
+- Dashboard: carbon, electricity, water and waste indicator cards with
+  "not enough data" states, ECO SCORE with insufficient-data handling,
+  6-month carbon trend chart, top impact driver and next best actions.
+- Add Activity in ~15–30 seconds: electricity (kWh), transport (mode + km),
+  water (litres), waste (material + kg/items + handling stream), date, and
+  source (meter / bill / estimate / manual), with a live calculation preview.
+- Deterministic calculations with clearly-labelled pilot factors. Every result
+  shows its factor, factor version, and measured vs estimated label.
+- History with category filter, edit and delete.
+- Monthly report with CSV export (scope, method, assumptions, limitations
+  included; spreadsheet formula-injection safe).
+- Factor registry view for full transparency.
+- Recommendations grounded only in your logged data — no invented factors.
+- Settings: consent toggles, JSON export/import backup, delete all data.
+
+## Run it locally
+
+No installation needed. Either:
+
+1. Open `index.html` in a browser, or
+2. Serve the folder, e.g. `python3 -m http.server 8000`, then visit
+   `http://localhost:8000`.
+
+## Publish free on GitHub Pages
+
+1. Create a public GitHub repository (e.g. `eco-track`) and push these files.
+2. In the repo: **Settings → Pages → Build and deployment → Deploy from a
+   branch**, choose `main` and `/ (root)`, then Save.
+3. Your app appears at `https://<your-username>.github.io/eco-track/`.
+
+Note: a public repo means the **code is visible** to everyone. Your rights are
+protected by the `LICENSE` file (all rights reserved — no copying,
+redistribution or commercial use without written permission). User data is
+never in the repo; it lives only in each visitor's browser.
+
+## Project structure
+
+| File | Purpose |
+| --- | --- |
+| `index.html` | Page shell, navigation, security headers (CSP) |
+| `styles.css` | All styling. Colours live in the `:root` block at the top |
+| `app.js` | All app logic. Settings/factors live in the `CONFIG` block at the top |
+| `SECURITY.md` | Security design, honest limits, how to report a problem |
+| `LICENSE` | Proprietary licence — © 2026 Sourav Bhattacharya |
+| `docs/BLUEPRINT_NOTES.md` | How this MVP maps to the product blueprint |
+
+## How to edit
+
+The code is intentionally plain, formatted and commented — no minification,
+no build tools. You can edit it in any text editor (or directly on GitHub:
+open a file → pencil icon → commit).
+
+### Change an emission factor
+
+Open `app.js` and find the **`CONFIG` block at the top** (Section 1). Each
+factor is one line, for example:
+
+```js
+electricity: { label: "Grid electricity", unit: "kWh", factor: 0.716 },
+```
+
+Change `0.716` to the new value, update `factorSourceNote` to say where the
+new value came from, and bump `factorVersion` (e.g. `"pilot-1.1"`) so old
+reports stay traceable. Save, refresh the page — done.
+
+### Add a transport mode or waste stream
+
+In the same `CONFIG` block, copy an existing line under `transport:` or
+`waste:`, give it a new key and label, e.g.:
+
+```js
+metro: { label: "Metro (per passenger)", unit: "km", factor: 0.035 },
+```
+
+It appears in the app automatically. Add waste materials by adding a word to
+the `wasteMaterials` list.
+
+### Change colours
+
+Open `styles.css`. The first block (`:root`) defines every colour, e.g.
+`--green: #0e7a4d;`. Change the hex values there; the whole app follows.
+
+### Change headings and wording
+
+- App title / tagline / footer: `index.html`.
+- Dashboard, tips and other in-app text: search `app.js` for the exact words
+  (section comments like `7. DASHBOARD` help you find the right place).
+
+### Change defaults (country, region, household)
+
+Edit `defaultProfile` in the `CONFIG` block of `app.js`. Existing users keep
+their saved profile; only new users get the new defaults.
+
+### Edit safely — three rules
+
+1. **Never use `innerHTML`** with anything a user typed. This app builds the
+   page with `textContent` only, which is what stops typed text from running
+   as code. Keep it that way.
+2. **No external scripts, fonts or trackers.** The security policy in
+   `index.html` blocks them on purpose.
+3. **Test after editing:** open the app, add one activity of each type, check
+   the dashboard, history, report CSV and settings export still work. If the
+   page goes blank, undo your last change (GitHub keeps every version).
+
+## Roadmap (from the blueprint)
+
+Phase 2: grounded AI assistant, waste-scanner pilot, food/transport expansion,
+challenges. Phase 3: community reporting and citizen-science observations with
+moderation and privacy-safe maps. Phase 4: institution workspaces, roles,
+bulk import and reporting. A server version (e.g. Supabase with row-level
+security) is planned for accounts and multi-device sync — see
+`docs/BLUEPRINT_NOTES.md`.
+
+## Licence
+
+Copyright © 2026 Sourav Bhattacharya. All rights reserved. See `LICENSE`.
