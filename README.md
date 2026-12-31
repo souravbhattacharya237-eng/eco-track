@@ -37,14 +37,17 @@ your coordinates are sent once to OpenStreetMap to look up the place name
   mobile-first, respects reduced-motion settings.
 - Dashboard: carbon, electricity, water and waste cards with friendly
   empty states, Eco Score (with honest "not enough added yet" handling),
-  6-month carbon chart, and easy next steps from your own data.
+  carbon chart for the last 12 months (one full year; empty months show
+  a dash), with a Years button that shows one bar for each year of use
+  (Year 1, Year 2, Year 3...), and easy next steps from your own data.
 - Add Activity in ~15–30 seconds: electricity (kWh), transport (mode + km),
   water (litres), waste (material + kg/items + handling stream), date, and
   source (meter / bill / estimate / manual), with a live calculation preview.
 - Deterministic calculations with clearly-labelled pilot factors. Every result
   shows its factor, factor version, and measured vs estimated label.
 - History with category filter, edit and delete.
-- Monthly report with CSV export (scope, method, assumptions, limitations
+- Monthly report with a yearly summary table (Year 1, Year 2, ...) and
+  CSV export (scope, method, assumptions, limitations
   included; spreadsheet formula-injection safe).
 - "How we calculate" view showing every factor, for full transparency.
 - Recommendations grounded only in your logged data — no invented factors.

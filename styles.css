@@ -229,3 +229,10 @@ ul.tight li{margin:5px 0}
   html{scroll-behavior:auto}
   *{transition:none!important;animation:none!important}
 }
+
+/* Carbon chart: 12 monthly bars, or one bar per year (Year 1, 2, 3...) */
+.chart{gap:5px}
+.chart-toggle{margin:4px 0 6px}
+.bar-sub{font-size:10px;color:var(--muted);text-align:center;line-height:1.15}
+.chart-many{overflow-x:auto;padding-bottom:6px}
+.chart-many .bar-col{flex:0 0 44px}

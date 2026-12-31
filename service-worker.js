@@ -17,9 +17,10 @@
 "use strict";
 
 // Bump this version whenever the app shell files change.
+// v6: chart shows last 12 months + Years view (Year 1, 2, 3...).
 // v5: nav fix — nav.js added; app.js/index/styles now network-first so
 // phones never mix a new page with an old cached script (dead buttons).
-const CACHE_VERSION = "eco-track-v5";
+const CACHE_VERSION = "eco-track-v6";
 
 // The complete list of files that may be cached. Nothing else is cached.
 const APP_SHELL = [

@@ -365,6 +365,7 @@ let editingId = null;        // activity id being edited, or null
 let addCategory = "electricity";
 let historyFilter = "all";
 let reportMonth = monthKeyOf(todayISO());
+let chartPeriod = "months"; // "months" = last 12 months, "years" = one bar per year
 
 function saveState() {
   try {
@@ -410,8 +411,8 @@ function activitiesInMonth(monthKey) {
   return state.activities.filter(function (a) { return monthKeyOf(a.date) === monthKey; });
 }
 
-// Totals for one month: per-category quantity + carbon, plus grand total.
-function monthTotals(monthKey) {
+// Totals for a list of activities: per-category quantity + carbon, plus grand total.
+function totalsForActivities(list) {
   const totals = {
     carbonKg: 0,
     byCategory: {
@@ -422,7 +423,7 @@ function monthTotals(monthKey) {
     },
     recordCount: 0
   };
-  activitiesInMonth(monthKey).forEach(function (activity) {
+  list.forEach(function (activity) {
     const result = calculate(activity);
     const bucket = totals.byCategory[activity.category];
     bucket.quantity += activity.quantity;
@@ -434,6 +435,58 @@ function monthTotals(monthKey) {
     totals.recordCount += 1;
   });
   return totals;
+}
+
+function monthTotals(monthKey) {
+  return totalsForActivities(activitiesInMonth(monthKey));
+}
+
+function yearKeyOf(dateISO) { return dateISO.slice(0, 4); } // "2026"
+
+function activitiesInYear(yearKey) {
+  return state.activities.filter(function (a) { return yearKeyOf(a.date) === yearKey; });
+}
+
+function yearTotals(yearKey) {
+  return totalsForActivities(activitiesInYear(yearKey));
+}
+
+// The last 12 months, oldest first, ending with the current month.
+// Always 12 slots: months with nothing added stay empty (shown as a dash),
+// so a full year of use shows one full year of bars.
+function last12Months() {
+  const now = new Date();
+  const months = [];
+  for (let i = 11; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const key = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+    const totals = monthTotals(key);
+    months.push({ key: key, carbonKg: totals.carbonKg, recordCount: totals.recordCount });
+  }
+  return months;
+}
+
+// One entry for every calendar year from the first activity to the last,
+// oldest first. "Year 1" is the year the user started, "Year 2" the next
+// calendar year, and so on — so after more than a year of use the chart
+// shows Year 1, Year 2, Year 3... each bar one full year.
+// Years with nothing added stay empty (shown as a dash), never hidden.
+function yearlyCarbon() {
+  if (!state.activities.length) return [];
+  const years = state.activities.map(function (a) { return Number(yearKeyOf(a.date)); });
+  const firstYear = Math.min.apply(null, years);
+  const lastYear = Math.max.apply(null, years);
+  const result = [];
+  for (let year = firstYear; year <= lastYear; year++) {
+    const totals = yearTotals(String(year));
+    result.push({
+      year: year,
+      yearNumber: year - firstYear + 1, // 1, 2, 3, 4...
+      carbonKg: totals.carbonKg,
+      recordCount: totals.recordCount
+    });
+  }
+  return result;
 }
 
 function ecoScore(monthKey) {
@@ -980,33 +1033,96 @@ function renderDashboard() {
   }
   root.appendChild(scoreCard);
 
-  // Monthly trend — last 6 months, pure CSS bars
+  // Carbon chart — last 12 months by default; "Years" shows one bar
+  // for each full year (Year 1, Year 2, Year 3...). Pure CSS bars.
   const trendCard = el("div", "card");
-  trendCard.appendChild(el("h3", null, "📈 Your carbon — last 6 months"));
-  trendCard.appendChild(el("p", "explain",
-    "Each bar is one month. Shorter bars are better. " +
-    "Months with nothing added show a dash."));
-  const months = [];
-  const now = new Date();
-  for (let i = 5; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    const key = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
-    months.push({ key: key, carbonKg: monthTotals(key).carbonKg });
-  }
-  const maxCarbon = Math.max.apply(null, months.map(function (m) { return m.carbonKg; }).concat([1]));
-  const chart = el("div", "chart");
-  chart.setAttribute("role", "img");
-  chart.setAttribute("aria-label", "Bar chart of monthly logged carbon for the last six months");
-  months.forEach(function (m) {
-    const col = el("div", "bar-col");
-    col.appendChild(el("div", "bar-val", m.carbonKg > 0 ? formatNumber(m.carbonKg, 0) : "—"));
-    const bar = el("div", "bar");
-    bar.style.height = Math.max(3, Math.round((m.carbonKg / maxCarbon) * 100)) + "px";
-    col.appendChild(bar);
-    col.appendChild(el("div", "bar-lab", monthLabel(m.key).split(" ")[0]));
-    chart.appendChild(col);
+  const showingYears = chartPeriod === "years";
+  trendCard.appendChild(el("h3", null, showingYears
+    ? "📈 Your carbon — year by year"
+    : "📈 Your carbon — last 12 months"));
+  trendCard.appendChild(el("p", "explain", showingYears
+    ? "Each bar is one full year. Year 1 is the year you started. " +
+      "Shorter bars are better. Years with nothing added show a dash."
+    : "Each bar is one month, for the last 12 months — one full year. " +
+      "Shorter bars are better. Months with nothing added show a dash."));
+
+  // Period toggle: 12 months / Years
+  const toggle = el("div", "btn-row chart-toggle");
+  toggle.setAttribute("role", "group");
+  toggle.setAttribute("aria-label", "Choose chart period");
+  [["months", "12 months"], ["years", "Years"]].forEach(function (option) {
+    const btn = el("button",
+      "btn btn-small" + (chartPeriod === option[0] ? "" : " btn-ghost"),
+      option[1]);
+    btn.type = "button";
+    btn.setAttribute("aria-pressed", chartPeriod === option[0] ? "true" : "false");
+    btn.addEventListener("click", function () {
+      if (chartPeriod !== option[0]) {
+        chartPeriod = option[0];
+        renderDashboard();
+      }
+    });
+    toggle.appendChild(btn);
   });
-  trendCard.appendChild(chart);
+  trendCard.appendChild(toggle);
+
+  // Build the bars for the chosen period.
+  let bars;
+  if (showingYears) {
+    bars = yearlyCarbon().map(function (y) {
+      return {
+        carbonKg: y.carbonKg,
+        label: String(y.year),
+        subLabel: "Year " + y.yearNumber,
+        aria: "Year " + y.yearNumber + " (" + y.year + "): " +
+          (y.recordCount ? formatNumber(y.carbonKg, 1) + " kgCO₂e" : "nothing added")
+      };
+    });
+    if (!bars.length) {
+      trendCard.appendChild(el("p", "empty",
+        "Nothing added yet. Add your first activity and your first year will appear here."));
+    }
+  } else {
+    bars = last12Months().map(function (m) {
+      return {
+        carbonKg: m.carbonKg,
+        label: monthLabel(m.key).split(" ")[0],
+        subLabel: m.key.slice(0, 4),
+        aria: monthLabel(m.key) + ": " +
+          (m.recordCount ? formatNumber(m.carbonKg, 1) + " kgCO₂e" : "nothing added")
+      };
+    });
+  }
+
+  if (bars.length) {
+    const maxCarbon = Math.max.apply(null,
+      bars.map(function (b) { return b.carbonKg; }).concat([1]));
+    const chart = el("div", "chart" + (bars.length > 12 ? " chart-many" : ""));
+    chart.setAttribute("role", "img");
+    chart.setAttribute("aria-label", showingYears
+      ? "Bar chart of logged carbon for each year: " +
+        bars.map(function (b) { return b.aria; }).join(", ")
+      : "Bar chart of monthly logged carbon for the last 12 months: " +
+        bars.map(function (b) { return b.aria; }).join(", "));
+    bars.forEach(function (b) {
+      const col = el("div", "bar-col");
+      col.title = b.aria;
+      col.appendChild(el("div", "bar-val",
+        b.carbonKg > 0 ? formatNumber(b.carbonKg, 0) : "—"));
+      const bar = el("div", "bar");
+      bar.style.height = Math.max(3, Math.round((b.carbonKg / maxCarbon) * 100)) + "px";
+      col.appendChild(bar);
+      col.appendChild(el("div", "bar-lab", b.label));
+      col.appendChild(el("div", "bar-sub", b.subLabel));
+      chart.appendChild(col);
+    });
+    trendCard.appendChild(chart);
+    trendCard.appendChild(el("p", "muted",
+      "Numbers on the bars are kgCO₂e (carbon). " +
+      (showingYears
+        ? "Keep using the app and a new bar appears for every year."
+        : "After a full year, tap Years to see one bar for each year.")));
+  }
   root.appendChild(trendCard);
 
   // Next actions (grounded in logged data only)
@@ -1469,6 +1585,35 @@ function renderReport() {
     table.appendChild(totalRow);
     scroll.appendChild(table);
     card.appendChild(scroll);
+  }
+
+  // Yearly summary — one row for each year of use (Year 1, Year 2, ...).
+  const years = yearlyCarbon();
+  card.appendChild(el("h3", null, "📅 Your years so far"));
+  if (!years.length) {
+    card.appendChild(el("p", "empty",
+      "Nothing added yet. After your first activity, each year will be listed here."));
+  } else {
+    card.appendChild(el("p", "explain",
+      "Each row is one full year. Year 1 is the year you started."));
+    const yScroll = el("div", "table-scroll");
+    const yTable = document.createElement("table");
+    const yHead = document.createElement("tr");
+    ["Year", "Activities", "Carbon"].forEach(function (text) {
+      yHead.appendChild(el("th", null, text));
+    });
+    yTable.appendChild(yHead);
+    years.forEach(function (y) {
+      const row = document.createElement("tr");
+      row.appendChild(el("td", null, "Year " + y.yearNumber + " (" + y.year + ")"));
+      row.appendChild(el("td", null, y.recordCount
+        ? String(y.recordCount) : "nothing added"));
+      row.appendChild(el("td", null, y.recordCount
+        ? formatNumber(y.carbonKg, 1) + " kgCO₂e" : "—"));
+      yTable.appendChild(row);
+    });
+    yScroll.appendChild(yTable);
+    card.appendChild(yScroll);
   }
 
   card.appendChild(el("p", "muted",
