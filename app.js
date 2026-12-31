@@ -567,7 +567,7 @@ function recommendations(monthKey) {
    6. VIEW SWITCHING
    ===================================================================== */
 
-const views = ["dashboard", "add", "history", "report", "factors", "settings"];
+const views = ["dashboard", "add", "history", "report", "assistant", "factors", "settings"];
 
 function showView(name) {
   // nav.js (loaded first) does the actual section switching, so the
@@ -2427,6 +2427,515 @@ function renderSettings() {
 }
 
 /* =====================================================================
+   12b. AI ASSISTANT — smart helper that works ON THIS PHONE
+   ---------------------------------------------------------------------
+   Honest design (please keep it):
+   - This is a free, private, on-device assistant. There is NO outside
+     AI service, NO API key and NO network request. Nothing you type
+     or log is sent anywhere.
+   - Answers are worked out only from activities YOU added, using the
+     same calculations as Home and Report. It never invents a factor:
+     if there is no data, it says so plainly.
+   - It never edits or deletes anything. The only action it offers is
+     a button YOU tap to open "Add activity" with a type pre-chosen.
+   - Chat history lives in memory only (the variable below). It is
+     never saved to storage, and "Clear chat" wipes it. Closing the
+     app also clears it.
+   To change the suggested questions or tips, edit ASSISTANT_QUESTIONS
+   and ASSISTANT_TIPS below.
+   ===================================================================== */
+
+// Suggested question buttons shown above the chat box.
+const ASSISTANT_QUESTIONS = [
+  "What is my biggest impact?",
+  "How can I reduce?",
+  "Show my month summary",
+  "What should I add next?",
+  "Explain Eco Score",
+  "Tips for electricity",
+  "Tips for water",
+  "Tips for waste",
+  "Tips for travel"
+];
+
+// Simple tips per type. "effort" = how hard, "direction" = expected
+// direction of impact. No invented savings numbers — direction only.
+const ASSISTANT_TIPS = {
+  electricity: [
+    { text: "Turn off fans, lights and AC in empty rooms, and switch off things left on standby.", effort: "Easy", direction: "Less electricity, less carbon" },
+    { text: "Use daylight first, and LED bulbs where you can. Run washing machines with a full load.", effort: "Easy", direction: "Less electricity" },
+    { text: "Check your meter reading every week. A sudden jump can mean a faulty appliance or a leak of power somewhere.", effort: "Easy", direction: "Helps you spot waste early" }
+  ],
+  transport: [
+    { text: "For short trips, walking or cycling makes zero carbon and is good for health.", effort: "Easy for short trips", direction: "Less travel carbon" },
+    { text: "Bus and train share the carbon between many people, so per person they are usually much lower than a car.", effort: "Medium", direction: "Less travel carbon per trip" },
+    { text: "Join small trips together into one trip, and keep tyres at the right pressure.", effort: "Easy", direction: "Less fuel used" }
+  ],
+  water: [
+    { text: "Fix dripping taps — a slow drip wastes many litres every day.", effort: "Easy", direction: "Less water used" },
+    { text: "Use a bucket for washing vehicles and floors instead of a running hose.", effort: "Easy", direction: "Less water used" },
+    { text: "Reuse rinse water for plants where it is safe, and water plants in the cool morning or evening.", effort: "Easy", direction: "Less water used" }
+  ],
+  waste: [
+    { text: "Keep plastic, paper, metal and food waste separate. Separated waste is much easier to recycle or compost.", effort: "Easy", direction: "Less mixed rubbish" },
+    { text: "Carry a reusable bag and bottle so single-use plastic does not pile up.", effort: "Easy", direction: "Less plastic waste" },
+    { text: "Compost food and garden waste if you have space. Check what your local service accepts before recycling.", effort: "Medium", direction: "Less landfill waste" }
+  ]
+};
+
+// Chat history: MEMORY ONLY. Never saved. Cleared by "Clear chat"
+// and whenever the app is closed.
+let assistantChat = [];        // [{ role: "user" | "assistant", text, actions }]
+let assistantDraft = "";       // typed text kept while switching sections
+const ASSISTANT_MAX_INPUT = 300;   // longest question accepted (characters)
+const ASSISTANT_MAX_MESSAGES = 60; // keep the chat light on small phones
+
+function assistantAction(category) {
+  return { label: "Yes, open Add " + CATEGORY_LABELS[category], category: category };
+}
+
+// Work out an answer from the user's own logged data.
+// Returns { text, actions } — actions are buttons the user may tap;
+// nothing happens unless they tap. Pure reading: this never saves,
+// edits or deletes anything.
+function assistantAnswer(rawText) {
+  const text = String(rawText || "").slice(0, ASSISTANT_MAX_INPUT).toLowerCase();
+  const monthKey = monthKeyOf(todayISO());
+  const stats = reportStats(monthKey);
+  const totals = stats.totals;
+  const hasData = totals.recordCount > 0;
+  const monthName = monthLabel(monthKey);
+  const uncertainty = " Remember: " + CONFIG.uncertaintyNote;
+
+  function noDataYet(nextCategory) {
+    return {
+      text: "You have not added anything in " + monthName + " yet, so I have " +
+        "nothing to work with. Add your first activity and I can show your " +
+        "biggest impact and simple ways to reduce it." + uncertainty,
+      actions: [assistantAction(nextCategory || "electricity")]
+    };
+  }
+
+  // Which type is the question about, if any?
+  let askedCategory = null;
+  if (/electric|power|unit|kwh|bill|fan|ac\b|light/.test(text)) askedCategory = "electricity";
+  else if (/water|litre|liter|tap|shower/.test(text)) askedCategory = "water";
+  else if (/waste|rubbish|garbage|plastic|recycle|compost|landfill/.test(text)) askedCategory = "waste";
+  else if (/travel|transport|car|bus|train|flight|trip|drive|km\b/.test(text)) askedCategory = "transport";
+
+  // --- Tips for one type ---
+  if (/tip|advice|suggest|idea/.test(text) && askedCategory) {
+    const lines = ASSISTANT_TIPS[askedCategory].map(function (tip, i) {
+      return (i + 1) + ". " + tip.text +
+        " (Effort: " + tip.effort + ". Expected: " + tip.direction + ".)";
+    });
+    let personal = "";
+    const bucket = totals.byCategory[askedCategory];
+    if (hasData && bucket.count > 0) {
+      personal = " In " + monthName + " you added " + bucket.count + " " +
+        CATEGORY_LABELS[askedCategory].toLowerCase() + " " +
+        (bucket.count === 1 ? "activity" : "activities") + " (" +
+        formatNumber(bucket.quantity, bucket.quantity < 10 ? 1 : 0) + " " +
+        unitFor(askedCategory) + ", about " + formatNumber(bucket.carbonKg, 1) +
+        " kgCO₂e).";
+    }
+    return {
+      text: "Simple " + CATEGORY_LABELS[askedCategory].toLowerCase() + " tips:" +
+        personal + "\n" + lines.join("\n") + uncertainty,
+      actions: [assistantAction(askedCategory)]
+    };
+  }
+
+  // --- Biggest impact ---
+  if (/biggest|top|main|highest|most|driver|impact/.test(text)) {
+    if (!hasData) return noDataYet("electricity");
+    if (!stats.topCategory || totals.carbonKg <= 0) {
+      return {
+        text: "Your added activities in " + monthName + " make about " +
+          formatNumber(totals.carbonKg, 1) + " kgCO₂e in total, so no single " +
+          "type stands out yet. Add a few more types and I can point to the biggest one." +
+          uncertainty,
+        actions: [assistantAction("electricity")]
+      };
+    }
+    const top = stats.topCategory;
+    const share = Math.round(
+      (totals.byCategory[top].carbonKg / totals.carbonKg) * 100);
+    return {
+      text: "Your biggest impact in " + monthName + " is " +
+        CATEGORY_LABELS[top] + ": about " +
+        formatNumber(totals.byCategory[top].carbonKg, 1) + " kgCO₂e, which is " +
+        share + "% of your total " + formatNumber(totals.carbonKg, 1) +
+        " kgCO₂e. Small savings there will help the most." + uncertainty,
+      actions: [assistantAction(top)]
+    };
+  }
+
+  // --- How can I reduce? ---
+  if (/reduce|lower|cut|save|improve|less|decrease/.test(text)) {
+    if (!hasData) return noDataYet("electricity");
+    const tips = recommendations(monthKey);
+    const top = stats.topCategory;
+    let extra = "";
+    if (top && ASSISTANT_TIPS[top] && ASSISTANT_TIPS[top][0]) {
+      const tip = ASSISTANT_TIPS[top][0];
+      extra = "\nFirst step for your biggest type (" + CATEGORY_LABELS[top] +
+        "): " + tip.text + " (Effort: " + tip.effort +
+        ". Expected: " + tip.direction + ".)";
+    }
+    return {
+      text: "Here is what your own numbers suggest:\n" +
+        tips.map(function (t, i) { return (i + 1) + ". " + t; }).join("\n") +
+        extra + uncertainty,
+      actions: top ? [assistantAction(top)] : []
+    };
+  }
+
+  // --- Month summary ---
+  if (/summary|month|total|report|how am i|progress|trend|compare|change/.test(text)) {
+    if (!hasData) return noDataYet("electricity");
+    const parts = CATEGORIES.filter(function (c) {
+      return totals.byCategory[c].count > 0;
+    }).map(function (c) {
+      const b = totals.byCategory[c];
+      return CATEGORY_LABELS[c] + ": " +
+        formatNumber(b.quantity, b.quantity < 10 ? 1 : 0) + " " + unitFor(c) +
+        " (about " + formatNumber(b.carbonKg, 1) + " kgCO₂e)";
+    });
+    const score = ecoScore(monthKey);
+    return {
+      text: "Your " + monthName + " summary: " + totals.recordCount +
+        (totals.recordCount === 1 ? " activity" : " activities") +
+        ", about " + formatNumber(totals.carbonKg, 1) + " kgCO₂e in total (" +
+        formatNumber(stats.perPersonKg, 1) + " kg per person, household of " +
+        stats.household + ").\n" + parts.join("\n") + "\n" +
+        changeText(totals.carbonKg, stats.prevTotals.carbonKg,
+          monthLabel(previousMonthKey(monthKey))) +
+        (score ? "\nEco Score: " + score.score + " out of 100 (guide only)."
+               : "\nEco Score: not enough added yet to show a fair score.") +
+        uncertainty,
+      actions: []
+    };
+  }
+
+  // --- What should I add next? ---
+  if (/add next|what.*add|missing|next|complete/.test(text)) {
+    const missing = CATEGORIES.filter(function (c) {
+      return totals.byCategory[c].count === 0;
+    });
+    if (!hasData) return noDataYet("electricity");
+    if (missing.length) {
+      return {
+        text: "In " + monthName + " you have added " +
+          stats.categoriesUsed.length + " of 4 types (" +
+          stats.completenessPct + "% complete). Still missing: " +
+          missing.map(function (c) { return CATEGORY_LABELS[c]; }).join(", ") +
+          ". Adding " + CATEGORY_LABELS[missing[0]].toLowerCase() +
+          " next will make your picture much clearer." +
+          (stats.guessCount > 0
+            ? " Also, " + stats.guessCount + " of your numbers are guesses — " +
+              "one meter reading or bill makes them more trustworthy."
+            : ""),
+        actions: missing.map(assistantAction)
+      };
+    }
+    return {
+      text: "Good work — all 4 types are added in " + monthName +
+        " (100% complete). " +
+        (stats.guessCount > 0
+          ? stats.guessCount + " numbers are guesses; replacing one with a " +
+            "meter reading or bill would make your result more trustworthy."
+          : "Your numbers are exact readings, so they are as trustworthy as " +
+            "this early estimate allows.") + uncertainty,
+      actions: [assistantAction("electricity")]
+    };
+  }
+
+  // --- Explain Eco Score ---
+  if (/eco ?score|score/.test(text)) {
+    const score = ecoScore(monthKey);
+    return {
+      text: "Eco Score is one simple guide number out of 100 — higher is " +
+        "better. It is not a certificate and not official science. It needs " +
+        "at least " + CONFIG.ecoScore.minRecordsThisMonth + " activities and " +
+        CONFIG.ecoScore.minCategoriesThisMonth + " types in a month, so missing " +
+        "types are never scored as good or bad. The Report breakdown weighs " +
+        "Carbon 30%, Waste 25%, Water 20%, Energy 15% and Travel 10%." +
+        (score
+          ? " Your " + monthName + " Eco Score is " + score.score +
+            " out of 100, from about " + formatNumber(score.perPersonKg, 1) +
+            " kgCO₂e per person."
+          : " You do not have enough added in " + monthName +
+            " yet for a fair score — add a few more types first.") + uncertainty,
+      actions: hasData ? [] : [assistantAction("electricity")]
+    };
+  }
+
+  // --- Delete / edit requests: never do it from chat ---
+  if (/delete|remove|erase|edit|change my|correct/.test(text)) {
+    return {
+      text: "I cannot delete or edit anything from chat — that keeps your " +
+        "data safe. To change an activity, open My activities and tap Edit " +
+        "or Delete there. To erase everything, use Settings. I can open " +
+        "Add activity for a new entry if you tap the button below.",
+      actions: [assistantAction(askedCategory || "electricity")]
+    };
+  }
+
+  // --- Privacy ---
+  if (/privacy|private|data|sent|server|hack|safe|secure/.test(text)) {
+    return {
+      text: "I work on your phone only. There is no outside AI service and " +
+        "no API key, and nothing you type here is sent out. This chat is " +
+        "kept in memory only — it is not saved, and Clear chat or closing " +
+        "the app wipes it. Your activities stay in this browser on this device.",
+      actions: []
+    };
+  }
+
+  // --- Greeting / help ---
+  if (/^(hi|hello|hey|namaste)\b/.test(text) || /help|what can you/.test(text)) {
+    return {
+      text: "Hello! I answer from what you added in ECO TRACK — your biggest " +
+        "impact, how to reduce it, your month summary, what to add next, " +
+        "Eco Score, and simple tips for electricity, water, waste and travel. " +
+        "Tap a question below or type your own.",
+      actions: []
+    };
+  }
+
+
+  // --- How to use the app (guide answers) ---
+  if (/how (do|to)|where|install|download|offline|backup|export|import|location|gps|factor|calculate|unit|household|report|chart|year|month.*bar|add activit|use (the|this) app|guide/.test(text)) {
+    if (/install|download|home screen/.test(text)) return { text: "To install ECO TRACK free: on Android open it in Chrome and tap Install app in Settings. On iPhone open it in Safari, tap Share, then Add to Home Screen. It then opens like an app and works offline.", actions: [] };
+    if (/location|gps|place|coordinate/.test(text)) return { text: "Location is optional. On Home, the card shows Location tracking: OFF. Tap Use my location and allow permission only if you want readings named for your place. It is checked only when you tap, never in the background, and Turn off location tracking clears it. You can also type country and region in Settings.", actions: [] };
+    if (/backup|export|import|save my data|transfer/.test(text)) return { text: "In Settings you can Download backup (a file with all your data) and Bring back a backup to restore it. Keep the backup file somewhere safe — your data lives only on this device, so a backup protects it if the phone is lost.", actions: [] };
+    if (/factor|calculate|formula|how.*(number|result|carbon)/.test(text)) return { text: "Every result is amount × factor. Example: 1 unit of electricity × 0.716 = 0.716 kgCO₂e. Open How we calculate to see every factor and its version. Factors are early pilot estimates (" + CONFIG.factorVersion + "), never invented on the spot." + uncertainty, actions: [] };
+    if (/offline|internet|without net/.test(text)) return { text: "Yes, ECO TRACK works offline after it has loaded once, especially if installed to your home screen. Your data is stored on this device. Only the optional place-name lookup needs internet, and only when you tap Use my location.", actions: [] };
+    if (/household|family|people|per person/.test(text)) return { text: "Set household size in Settings (About you). Per-person numbers divide the household total by that many people, so homes of different sizes can compare fairly. Your household is currently " + stats.household + ".", actions: [] };
+    if (/chart|year|12 month|graph/.test(text)) return { text: "The Home chart shows the last 12 months — one full year. Tap Years to see one bar for each year of use: Year 1, Year 2, Year 3 and so on. Report has more pictures: donut, trend, records and Eco Score breakdown.", actions: [] };
+    if (/report|csv|download.*report/.test(text)) return { text: "Open Report for graphical statistics from your results — totals, biggest source, 12-month trend, year-by-year, best and highest month, Eco Score breakdown and completeness. You can also download a monthly CSV file there.", actions: [] };
+    return { text: "Easy 3 steps: 1) Set your place on Home (optional). 2) Tap Add activity, pick Electricity, Travel, Water or Waste, type the amount and save — you see the result first. 3) See your impact on Home and Report, and ask me anytime with the 🤖 button. Tap a button below to start adding.", actions: [assistantAction(askedCategory || "electricity")] };
+  }
+
+  // --- Fallback: be honest about limits ---
+  return {
+    text: "I can only answer from your ECO TRACK numbers, so I did not " +
+      "understand that one. Try asking about your biggest impact, how to " +
+      "reduce, your month summary, what to add next, Eco Score, or tips " +
+      "for electricity, water, waste or travel.",
+    actions: []
+  };
+}
+
+// Add one message to the in-memory chat and re-draw the section.
+function assistantSend(rawText) {
+  const clean = String(rawText || "").trim().slice(0, ASSISTANT_MAX_INPUT);
+  if (!clean) return;
+  assistantChat.push({ role: "user", text: clean, actions: [] });
+  const answer = assistantAnswer(clean);
+  assistantChat.push({ role: "assistant", text: answer.text, actions: answer.actions || [] });
+  if (assistantChat.length > ASSISTANT_MAX_MESSAGES) {
+    assistantChat = assistantChat.slice(-ASSISTANT_MAX_MESSAGES);
+  }
+  assistantDraft = "";
+  renderAssistant();
+  renderAssistantPopup();
+  ["assistant-log", "assistant-popup-log"].forEach(function (id) {
+    const log = document.getElementById(id);
+    if (log) log.scrollTop = log.scrollHeight;
+  });
+}
+
+// Build the chat UI inside a container. Used by BOTH the AI Assistant
+// tab and the floating corner pop-up, so they always show the same chat.
+function buildAssistantChat(card, idSuffix) {
+  card.appendChild(el("h2", null, "🤖 AI Assistant"));
+  card.appendChild(el("p", "explain",
+    "AI Assistant — works on your phone, private, no data sent out. " +
+    "It answers only from what you added, in simple words. It never " +
+    "changes or deletes anything."));
+  const clearRow = el("div", "btn-row");
+  const clearBtn = el("button", "btn btn-ghost btn-small", "🧹 Clear chat");
+  clearBtn.type = "button";
+  clearBtn.addEventListener("click", function () {
+    assistantChat = [];
+    assistantDraft = "";
+    renderAssistant();
+    renderAssistantPopup();
+  });
+  clearRow.appendChild(clearBtn);
+  card.appendChild(clearRow);
+
+  // Suggested questions
+  card.appendChild(el("p", "muted", "Tap a question, or type your own below:"));
+  const chips = el("div", "assistant-chips");
+  ASSISTANT_QUESTIONS.forEach(function (question) {
+    const chip = el("button", "assistant-chip", question);
+    chip.type = "button";
+    chip.addEventListener("click", function () { assistantSend(question); });
+    chips.appendChild(chip);
+  });
+  card.appendChild(chips);
+
+  // Chat log (all text via textContent — typed text can never run as code)
+  const log = el("div", "assistant-log");
+  log.id = "assistant" + idSuffix + "-log";
+  log.setAttribute("aria-live", "polite");
+  log.setAttribute("aria-label", "AI Assistant chat");
+  if (!assistantChat.length) {
+    const welcome = el("div", "assistant-msg is-assistant");
+    welcome.appendChild(el("p", null,
+      "Hello! Ask me about your biggest impact, how to reduce it, " +
+      "your month summary, or simple tips. I only use what you added " +
+      "in ECO TRACK, and I will say plainly if there is not enough yet."));
+    log.appendChild(welcome);
+  }
+  assistantChat.forEach(function (message) {
+    const bubble = el("div",
+      "assistant-msg " + (message.role === "user" ? "is-user" : "is-assistant"));
+    bubble.appendChild(el("p", "assistant-who",
+      message.role === "user" ? "You" : "🤖 AI Assistant"));
+    String(message.text).split("\n").forEach(function (line) {
+      bubble.appendChild(el("p", null, line));
+    });
+    // Suggested action buttons: NOTHING happens unless the user taps.
+    // Tapping only opens Add activity with that type pre-chosen.
+    (message.actions || []).forEach(function (action) {
+      const btn = el("button", "btn btn-small assistant-action", action.label);
+      btn.type = "button";
+      btn.addEventListener("click", function () {
+        addCategory = action.category;
+        editingId = null;
+        closeAssistantPopup();
+        showView("add");
+      });
+      bubble.appendChild(btn);
+    });
+    log.appendChild(bubble);
+  });
+  card.appendChild(log);
+
+  // Type-your-own-question box
+  const form = document.createElement("form");
+  form.className = "assistant-form";
+  const input = document.createElement("input");
+  input.type = "text";
+  input.id = "assistant" + idSuffix + "-input";
+  input.maxLength = ASSISTANT_MAX_INPUT;
+  input.placeholder = "Type your question…";
+  input.setAttribute("aria-label", "Type your question for the AI Assistant");
+  input.value = assistantDraft;
+  input.addEventListener("input", function () { assistantDraft = input.value; });
+  const sendBtn = el("button", "btn", "Ask");
+  sendBtn.type = "submit";
+  form.appendChild(input);
+  form.appendChild(sendBtn);
+  form.addEventListener("submit", function (event) {
+    event.preventDefault();
+    assistantSend(input.value);
+  });
+  card.appendChild(form);
+  card.appendChild(el("p", "muted",
+    "Chat is kept in memory only and is not saved. " +
+    "Estimates are early guides, not official records."));
+  }
+
+function renderAssistant() {
+  const root = document.getElementById("view-assistant");
+  if (!root) return;
+  clearNode(root);
+  const card = el("div", "card");
+  buildAssistantChat(card, "");
+  root.appendChild(card);
+}
+
+/* --- Floating AI button + pop-up panel (every screen) ---
+   A round 🤖 button sits in the bottom-right corner. Tapping it opens
+   a chat pop-up (full-width sheet on phones); ✕ / – closes it.
+   It never blocks the menu: the button is small, sits above content
+   with safe-area padding, and the panel can be closed with Esc too. */
+let assistantPopupOpen = false;
+
+function initAssistantPopup() {
+  if (document.getElementById("assistant-fab")) return;
+  const fab = el("button", "assistant-fab", "🤖");
+  fab.id = "assistant-fab";
+  fab.type = "button";
+  fab.setAttribute("aria-label", "Open AI Assistant chat");
+  fab.setAttribute("aria-haspopup", "dialog");
+  fab.setAttribute("aria-expanded", "false");
+  fab.addEventListener("click", function () {
+    if (assistantPopupOpen) closeAssistantPopup();
+    else openAssistantPopup();
+  });
+  document.body.appendChild(fab);
+
+  const panel = el("div", "assistant-popup");
+  panel.id = "assistant-popup";
+  panel.setAttribute("role", "dialog");
+  panel.setAttribute("aria-label", "AI Assistant chat");
+  panel.hidden = true;
+  document.body.appendChild(panel);
+
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape" && assistantPopupOpen) closeAssistantPopup();
+  });
+}
+
+function renderAssistantPopup() {
+  const panel = document.getElementById("assistant-popup");
+  if (!panel) return;
+  clearNode(panel);
+  const head = el("div", "assistant-popup-head");
+  head.appendChild(el("strong", null, "🤖 AI Assistant"));
+  const btns = el("div", "assistant-popup-btns");
+  const minBtn = el("button", "assistant-popup-close", "–");
+  minBtn.type = "button";
+  minBtn.setAttribute("aria-label", "Minimise AI Assistant");
+  minBtn.addEventListener("click", closeAssistantPopup);
+  const closeBtn = el("button", "assistant-popup-close", "✕");
+  closeBtn.type = "button";
+  closeBtn.setAttribute("aria-label", "Close AI Assistant");
+  closeBtn.addEventListener("click", closeAssistantPopup);
+  btns.appendChild(minBtn);
+  btns.appendChild(closeBtn);
+  head.appendChild(btns);
+  panel.appendChild(head);
+  const body = el("div", "assistant-popup-body");
+  buildAssistantChat(body, "-popup");
+  panel.appendChild(body);
+}
+
+function openAssistantPopup() {
+  initAssistantPopup();
+  assistantPopupOpen = true;
+  renderAssistantPopup();
+  const panel = document.getElementById("assistant-popup");
+  const fab = document.getElementById("assistant-fab");
+  if (panel) panel.hidden = false;
+  if (fab) {
+    fab.setAttribute("aria-expanded", "true");
+    fab.setAttribute("aria-label", "Close AI Assistant chat");
+  }
+  const log = document.getElementById("assistant-popup-log");
+  if (log) log.scrollTop = log.scrollHeight;
+  const input = document.getElementById("assistant-popup-input");
+  if (input) input.focus();
+}
+
+function closeAssistantPopup() {
+  assistantPopupOpen = false;
+  const panel = document.getElementById("assistant-popup");
+  const fab = document.getElementById("assistant-fab");
+  if (panel) panel.hidden = true;
+  if (fab) {
+    fab.setAttribute("aria-expanded", "false");
+    fab.setAttribute("aria-label", "Open AI Assistant chat");
+  }
+}
+
+/* =====================================================================
    13. START
    ===================================================================== */
 
@@ -2438,6 +2947,7 @@ function renderAll() {
     ["dashboard", renderDashboard],
     ["history", renderHistory],
     ["report", renderReport],
+    ["assistant", renderAssistant],
     ["factors", renderFactors],
     ["settings", renderSettings]
   ];
@@ -2467,5 +2977,6 @@ if ("serviceWorker" in navigator &&
   });
 }
 
+initAssistantPopup();
 renderAll();
 if (window.EcoNav) window.EcoNav.showView(window.EcoNav.current(), { skipScroll: true });

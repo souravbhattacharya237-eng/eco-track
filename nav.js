@@ -12,6 +12,7 @@
     Add activity    -> #add
     My activities   -> #history
     Report          -> #report
+    AI Assistant    -> #assistant
     How we calculate-> #factors
     Settings        -> #settings
 */
@@ -22,13 +23,13 @@
   var HASH_TO_VIEW = {
     home: "dashboard", dashboard: "dashboard",
     add: "add", history: "history", report: "report",
-    factors: "factors", settings: "settings"
+    assistant: "assistant", factors: "factors", settings: "settings"
   };
   var VIEW_TO_HASH = {
     dashboard: "home", add: "add", history: "history",
-    report: "report", factors: "factors", settings: "settings"
+    report: "report", assistant: "assistant", factors: "factors", settings: "settings"
   };
-  var VIEWS = ["dashboard", "add", "history", "report", "factors", "settings"];
+  var VIEWS = ["dashboard", "add", "history", "report", "assistant", "factors", "settings"];
   var current = "dashboard";
 
   function showView(name, options) {

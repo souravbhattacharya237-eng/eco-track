@@ -55,6 +55,20 @@ your coordinates are sent once to OpenStreetMap to look up the place name
   CSS/SVG only, numbers also written in words. Plus CSV export
   (scope, method, assumptions, limitations included; spreadsheet
   formula-injection safe).
+- **AI Assistant** (floating 🤖 button bottom-right on every screen,
+  plus menu tab `#assistant`): tap the round button to open the chat
+  pop-up (full-width sheet on phones, ✕/–/Esc to close); chat helper that **works on
+  your phone, private, no data sent out** — free, with no outside AI
+  service and no API key. Tap a suggested question ("What is my biggest
+  impact?", "How can I reduce?", "Show my month summary", "What should
+  I add next?", "Explain Eco Score", tips per type) or type your own.
+  Answers come only from what you added, using the same calculations as
+  Home/Report, with effort and expected direction for tips and the
+  uncertainty note. It never edits or deletes anything; the only action
+  is a button you tap to open Add activity with a type pre-chosen.
+  Chat history is kept in memory only (never saved) with a Clear chat
+  button. To edit questions/tips, see `ASSISTANT_QUESTIONS` /
+  `ASSISTANT_TIPS` in `app.js` (Section 12b).
 - "How we calculate" view showing every factor, for full transparency.
 - Recommendations grounded only in your logged data — no invented factors.
 - Settings: consent toggles, JSON export/import backup, delete all data.
@@ -205,7 +219,7 @@ manual Settings fallback. See `privacy.html` for the full explanation.
 
 ## Roadmap (from the blueprint)
 
-Phase 2: grounded AI assistant, waste-scanner pilot, food/transport expansion,
+Phase 2: waste-scanner pilot (on-device AI assistant already added), food/transport expansion,
 challenges. Phase 3: community reporting and citizen-science observations with
 moderation and privacy-safe maps. Phase 4: institution workspaces, roles,
 bulk import and reporting. A server version (e.g. Supabase with row-level
