@@ -22,6 +22,19 @@ OpenStreetMap (see *Location* below).
 
 - Onboarding/profile: name, country, region, household size, preferred
   units — stored on-device. Country/region start empty (no assumed place).
+- **Metric or Imperial units** (Settings → About you → Units you prefer):
+  Metric = kWh, km, litres, kg, kgCO₂e; Imperial = kWh, miles,
+  US gallons, lb, lbCO₂e. You type amounts and see every result in your
+  chosen unit — Add activity, Home, charts, My activities, Report,
+  How we calculate and the AI Assistant all follow it. Inside, data is
+  always stored and calculated in metric and converted only for typing
+  and display, with exact constants (1 mile = 1.609344 km,
+  1 US gallon = 3.785411784 litres, 1 lb = 0.45359237 kg,
+  1 kg = 2.2046226218 lb), so results stay accurate and switching units
+  never changes saved data. Editing shows the amount in your current
+  unit; saving an untouched edit keeps the exact stored amount (no
+  drift). CSV export contains both your-unit and metric columns.
+  JSON backups always store metric amounts plus your units choice.
 - **Location card on Home:** always shows **“Location tracking: OFF”**
   by default. Tap “Use my location”, allow permission, and the status
   becomes **“Location tracking: ON”** with your city/region/country,
@@ -43,8 +56,9 @@ OpenStreetMap (see *Location* below).
   carbon chart for the last 12 months (one full year; empty months show
   a dash), with a Years button that shows one bar for each year of use
   (Year 1, Year 2, Year 3...), and easy next steps from your own data.
-- Add Activity in ~15–30 seconds: electricity (kWh), transport (mode + km),
-  water (litres), waste (material + kg/items + handling stream), date, and
+- Add Activity in ~15–30 seconds: electricity (kWh), transport (mode +
+  km or miles), water (litres or US gallons), waste (material +
+  kg or lb/items + handling stream), date, and
   source (meter / bill / estimate / manual), with a live calculation preview.
 - Deterministic calculations with clearly-labelled pilot factors. Every result
   shows its factor, factor version, and measured vs estimated label.
@@ -53,7 +67,7 @@ OpenStreetMap (see *Location* below).
   or use Previous/Next month; Year view starts on the current year —
   pick any year or use Previous/Next year. Only activities added in
   that month/year are shown, grouped by date, with a summary line
-  ("Showing X activities in Dec 2026 · total carbon Y kgCO₂e").
+  ("Showing X activities in Dec 2026 · total carbon Y", in your unit).
   Category filter and search work inside the chosen time, and a newly
   saved activity opens straight away in its month. Edit and delete
   work as before.

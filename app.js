@@ -56,7 +56,31 @@ const CONFIG = {
     country: "",
     region: "",
     householdSize: 1,
-    units: "metric"
+    units: "metric"   // "metric" or "imperial" — chosen in Settings
+  },
+
+  /*
+    UNITS (metric / imperial)
+    -------------------------
+    The user picks Metric or Imperial in Settings. They type amounts in
+    their own unit and every result is shown back in that unit.
+    ACCURACY RULE: activities are always STORED and CALCULATED in metric
+    (km, litres, kg, kgCO2e). Conversion happens only when typing an
+    amount in, and when showing a number. Switching units therefore
+    never changes the saved data or the carbon result — only the labels.
+    Exact conversion constants (international definitions):
+      1 mile      = 1.609344 km
+      1 US gallon = 3.785411784 litres
+      1 lb        = 0.45359237 kg
+      1 kg        = 2.2046226218 lb
+    Electricity is kWh in both systems.
+  */
+  unitConversions: {
+    kmPerMile: 1.609344,
+    litresPerUsGallon: 3.785411784,
+    kgPerLb: 0.45359237,
+    lbPerKg: 2.2046226218,
+    feetPerMetre: 3.280839895013123   // 1 ft = 0.3048 m exactly
   },
 
   /*
@@ -404,12 +428,89 @@ function factorFor(activity) {
   return null;
 }
 
-function unitFor(category, subtype) {
+/* --- Units: metric inside, user's unit outside (see CONFIG above) --- */
+
+// The unit amounts are STORED in (always metric, for accuracy).
+function metricUnitFor(category) {
   if (category === "electricity") return "kWh";
   if (category === "water") return "litres";
   if (category === "transport") return "km";
   if (category === "waste") return "kg";
   return "";
+}
+
+function isImperial() { return state.profile.units === "imperial"; }
+
+// The unit the user sees and types in, for one category.
+function unitFor(category) {
+  if (!isImperial()) return metricUnitFor(category);
+  if (category === "transport") return "miles";
+  if (category === "water") return "US gallons";
+  if (category === "waste") return "lb";
+  return "kWh"; // electricity is kWh in both systems
+}
+
+// Carbon label in the user's unit: kgCO2e (metric) or lbCO2e (imperial).
+function carbonUnit() { return isImperial() ? "lbCO₂e" : "kgCO₂e"; }
+
+// Convert an amount the user typed (their unit) to metric for storage.
+function toMetricQuantity(category, userValue) {
+  const c = CONFIG.unitConversions;
+  if (!isImperial()) return userValue;
+  if (category === "transport") return userValue * c.kmPerMile;
+  if (category === "water") return userValue * c.litresPerUsGallon;
+  if (category === "waste") return userValue * c.kgPerLb;
+  return userValue; // electricity kWh
+}
+
+// Convert a stored metric amount to the user's unit for display.
+function fromMetricQuantity(category, metricValue) {
+  const c = CONFIG.unitConversions;
+  if (!isImperial()) return metricValue;
+  if (category === "transport") return metricValue / c.kmPerMile;
+  if (category === "water") return metricValue / c.litresPerUsGallon;
+  if (category === "waste") return metricValue / c.kgPerLb;
+  return metricValue; // electricity kWh
+}
+
+// Convert stored kgCO2e to the user's carbon unit for display.
+function fromMetricCarbon(kgCO2e) {
+  return isImperial() ? kgCO2e * CONFIG.unitConversions.lbPerKg : kgCO2e;
+}
+
+// "12.5 miles" / "3000 litres" — stored metric amount, shown in user unit.
+function formatQuantity(category, metricValue, digits) {
+  return formatNumber(fromMetricQuantity(category, metricValue), digits) +
+    " " + unitFor(category);
+}
+
+// Same, with sensible decimals: gallons/miles/lb get 1 decimal so the
+// converted number does not look falsely exact or lose small amounts.
+function formatQuantityAuto(category, metricValue) {
+  const shown = fromMetricQuantity(category, metricValue);
+  const digits = category === "waste" || (isImperial() && shown < 1000) ? 1 : 0;
+  return formatNumber(shown, digits) + " " + unitFor(category);
+}
+
+// "175.4 kgCO2e" / "386.7 lbCO2e" — stored kg, shown in user unit.
+function formatCarbon(kgCO2e, digits) {
+  return formatNumber(fromMetricCarbon(kgCO2e), digits) + " " + carbonUnit();
+}
+
+// Location accuracy: metres (metric) or feet (imperial).
+function formatAccuracy(metres) {
+  if (isImperial()) {
+    return "±" + formatNumber(
+      metres * CONFIG.unitConversions.feetPerMetre, 0) + " ft";
+  }
+  return "±" + formatNumber(metres, 0) + " m";
+}
+
+// Number to pre-fill an edit box: user's unit, enough precision that
+// saving without changes gives back the same stored amount (no drift).
+function editableQuantityText(category, metricValue) {
+  const shown = fromMetricQuantity(category, metricValue);
+  return String(parseFloat(shown.toPrecision(12)));
 }
 
 // Returns { kgCO2e, factor, measured } or null if no factor (never invent one).
@@ -558,7 +659,7 @@ function recommendations(monthKey) {
     })
     .reduce(function (sum, a) { return sum + a.quantity; }, 0);
   if (carKm > 500) {
-    tips.push("You travelled " + formatNumber(carKm, 0) + " km by car. Taking a bus, train or bicycle for some trips will cut this a lot.");
+    tips.push("You travelled " + formatQuantityAuto("transport", carKm) + " by car. Taking a bus, train or bicycle for some trips will cut this a lot.");
   }
   const landfillKg = state.activities
     .filter(function (a) {
@@ -566,7 +667,7 @@ function recommendations(monthKey) {
     })
     .reduce(function (sum, a) { return sum + a.quantity; }, 0);
   if (landfillKg > 0) {
-    tips.push(formatNumber(landfillKg, 1) + " kg went into mixed rubbish. Keeping plastic, paper and food waste separate will lower this quickly. Please check what your local service accepts for recycling.");
+    tips.push(formatQuantity("waste", landfillKg, 1) + " went into mixed rubbish. Keeping plastic, paper and food waste separate will lower this quickly. Please check what your local service accepts for recycling.");
   }
   if (totals.byCategory.water.count === 0) {
     tips.push("No water added yet. Even a weekly guess helps you spot leaks and waste.");
@@ -952,7 +1053,7 @@ function renderLocationCard() {
         formatCoordinate(location.longitude)
     ];
     if (location.accuracyMetres !== null) {
-      details.push("accuracy ±" + formatNumber(location.accuracyMetres, 0) + " m");
+      details.push("accuracy " + formatAccuracy(location.accuracyMetres));
     }
     details.push("last tracked " + formatLocationTime(location.updatedAt));
     card.appendChild(el("p", "muted", details.join(" · ")));
@@ -1086,7 +1187,7 @@ function renderDashboard() {
   const grid = el("div", "grid grid-4");
   const has = function (c) { return totals.byCategory[c].count > 0; };
   grid.appendChild(metricCard("🌍 Carbon",
-    totals.recordCount ? formatNumber(totals.carbonKg, 1) + " kgCO₂e" : null,
+    totals.recordCount ? formatCarbon(totals.carbonKg, 1) : null,
     totals.recordCount
       ? "Estimated with pilot factors " + CONFIG.factorVersion + ". " + CONFIG.uncertaintyNote
       : "Add one activity below and your carbon number will appear here.",
@@ -1094,19 +1195,19 @@ function renderDashboard() {
   grid.appendChild(metricCard("⚡ Electricity",
     has("electricity") ? formatNumber(totals.byCategory.electricity.quantity, 0) + " kWh" : null,
     has("electricity")
-      ? "About " + formatNumber(totals.byCategory.electricity.carbonKg, 1) + " kgCO₂e this month"
+      ? "About " + formatCarbon(totals.byCategory.electricity.carbonKg, 1) + " this month"
       : "Add the units from your meter or electricity bill.",
     "Electricity you used at home this month, in units (kWh)."));
   grid.appendChild(metricCard("💧 Water",
-    has("water") ? formatNumber(totals.byCategory.water.quantity, 0) + " litres" : null,
+    has("water") ? formatQuantityAuto("water", totals.byCategory.water.quantity) : null,
     has("water")
-      ? "About " + formatNumber(totals.byCategory.water.quantity / state.profile.householdSize, 0) + " litres for each person"
+      ? "About " + formatQuantityAuto("water", totals.byCategory.water.quantity / state.profile.householdSize) + " for each person"
       : "Add your water meter reading, or your best guess.",
     "Water you used this month. Saving water helps your area."));
   grid.appendChild(metricCard("🗑️ Waste",
-    has("waste") ? formatNumber(totals.byCategory.waste.quantity, 1) + " kg" : null,
+    has("waste") ? formatQuantity("waste", totals.byCategory.waste.quantity, 1) : null,
     has("waste")
-      ? "About " + formatNumber(totals.byCategory.waste.carbonKg, 1) + " kgCO₂e this month"
+      ? "About " + formatCarbon(totals.byCategory.waste.carbonKg, 1) + " this month"
       : "Add waste you threw away, recycled or composted.",
     "Rubbish and recycling from your home this month."));
   root.appendChild(grid);
@@ -1130,7 +1231,7 @@ function renderDashboard() {
     row.appendChild(el("div", "score-num", String(score.score)));
     const detail = el("div");
     detail.appendChild(el("p", null,
-      formatNumber(score.perPersonKg, 1) + " kgCO₂e for each person this month, from what you added."));
+      formatCarbon(score.perPersonKg, 1) + " for each person this month, from what you added."));
     detail.appendChild(el("p", "muted",
       "A simple guide to help you improve — not an official certificate. " +
       "Always check the numbers above too."));
@@ -1181,7 +1282,7 @@ function renderDashboard() {
         label: String(y.year),
         subLabel: "Year " + y.yearNumber,
         aria: "Year " + y.yearNumber + " (" + y.year + "): " +
-          (y.recordCount ? formatNumber(y.carbonKg, 1) + " kgCO₂e" : "nothing added")
+          (y.recordCount ? formatCarbon(y.carbonKg, 1) : "nothing added")
       };
     });
     if (!bars.length) {
@@ -1195,7 +1296,7 @@ function renderDashboard() {
         label: monthLabel(m.key).split(" ")[0],
         subLabel: m.key.slice(0, 4),
         aria: monthLabel(m.key) + ": " +
-          (m.recordCount ? formatNumber(m.carbonKg, 1) + " kgCO₂e" : "nothing added")
+          (m.recordCount ? formatCarbon(m.carbonKg, 1) : "nothing added")
       };
     });
   }
@@ -1214,7 +1315,7 @@ function renderDashboard() {
       const col = el("div", "bar-col");
       col.title = b.aria;
       col.appendChild(el("div", "bar-val",
-        b.carbonKg > 0 ? formatNumber(b.carbonKg, 0) : "—"));
+        b.carbonKg > 0 ? formatNumber(fromMetricCarbon(b.carbonKg), 0) : "—"));
       const bar = el("div", "bar");
       bar.style.height = Math.max(3, Math.round((b.carbonKg / maxCarbon) * 100)) + "px";
       col.appendChild(bar);
@@ -1224,7 +1325,7 @@ function renderDashboard() {
     });
     trendCard.appendChild(chart);
     trendCard.appendChild(el("p", "muted",
-      "Numbers on the bars are kgCO₂e (carbon). " +
+      "Numbers on the bars are " + carbonUnit() + " (carbon). " +
       (showingYears
         ? "Keep using the app and a new bar appears for every year."
         : "After a full year, tap Years to see one bar for each year.")));
@@ -1337,20 +1438,28 @@ function renderAdd(prefill) {
     form.appendChild(field("What is it made of?", materialSelect, "For example plastic, paper or food waste."));
   }
 
-  // Quantity
+  // Quantity — typed in the USER'S unit, stored in metric (see CONFIG).
   const unit = unitFor(addCategory);
-  const quantityInput = makeInput("f-quantity", "number",
-    editing ? String(editing.quantity) : "");
+  const editingDisplayValue = editing
+    ? editableQuantityText(addCategory, editing.quantity) : "";
+  const quantityInput = makeInput("f-quantity", "number", editingDisplayValue);
   quantityInput.min = "0";
-  quantityInput.max = String(CONFIG.limits.quantityMax);
+  quantityInput.max = String(fromMetricQuantity(
+    addCategory, CONFIG.limits.quantityMax));
   quantityInput.step = "any";
   quantityInput.inputMode = "decimal";
   quantityInput.required = true;
   form.appendChild(field("How much? (" + unit + ")", quantityInput,
     addCategory === "electricity" ? "Type the units (kWh) from your meter or electricity bill. Example: 245" :
-    addCategory === "transport" ? "Type how far you travelled, in kilometres. Example: 12" :
-    addCategory === "water" ? "Type litres of water used. 1 cubic metre = 1000 litres. Example: 3000" :
-    "Type the weight in kilograms. Example: 2.5"));
+    addCategory === "transport" ? (isImperial()
+      ? "Type how far you travelled, in miles. Example: 10. We convert it exactly (1 mile = 1.609344 km) for the calculation."
+      : "Type how far you travelled, in kilometres. Example: 12") :
+    addCategory === "water" ? (isImperial()
+      ? "Type US gallons of water used. Example: 800. We convert it exactly (1 US gallon = 3.785411784 litres) for the calculation."
+      : "Type litres of water used. 1 cubic metre = 1000 litres. Example: 3000") :
+    (isImperial()
+      ? "Type the weight in pounds (lb). Example: 5.5. We convert it exactly (1 lb = 0.45359237 kg) for the calculation."
+      : "Type the weight in kilograms. Example: 2.5")));
 
   // Item count (waste only, optional)
   let itemsInput = null;
@@ -1391,12 +1500,21 @@ function renderAdd(prefill) {
   form.appendChild(preview);
 
   function currentDraft() {
+    // Typed amount is in the user's unit; the draft quantity is metric.
+    // If an edit box was not touched, keep the exact stored metric
+    // amount so repeated editing can never drift the number.
+    const typed = Number(quantityInput.value);
+    const metricQuantity = (editing &&
+        quantityInput.value === editingDisplayValue)
+      ? editing.quantity
+      : toMetricQuantity(addCategory, typed);
     return {
       id: editing ? editing.id : newId(),
       category: addCategory,
       subtype: subtypeSelect ? subtypeSelect.value : "",
       material: materialSelect ? materialSelect.value : "",
-      quantity: Number(quantityInput.value),
+      quantity: metricQuantity,
+      typedQuantity: typed,
       items: itemsInput && itemsInput.value !== "" ? Number(itemsInput.value) : null,
       date: dateInput.value,
       source: sourceSelect.value,
@@ -1419,10 +1537,17 @@ function renderAdd(prefill) {
       return;
     }
     const metric = el("div", "metric");
-    metric.appendChild(document.createTextNode(formatNumber(result.kgCO2e, 2) + " kgCO₂e"));
+    metric.appendChild(document.createTextNode(formatCarbon(result.kgCO2e, 2)));
     preview.appendChild(metric);
+    // Show the maths in the user's unit, plus the exact metric amount
+    // used inside when imperial, so the conversion is never hidden.
     preview.appendChild(el("p", "muted",
-      formatNumber(draft.quantity, 2) + " " + unit + " × " + result.factor.factor +
+      formatNumber(draft.typedQuantity, 2) + " " + unit +
+      (isImperial() && addCategory !== "electricity"
+        ? " (= " + formatNumber(draft.quantity, 3) + " " +
+          metricUnitFor(addCategory) + ")"
+        : "") +
+      " × " + result.factor.factor +
       " kgCO₂e/" + result.factor.unit + " · " + result.factor.label +
       " · factor " + CONFIG.factorVersion + " · " +
       (result.measured ? "exact number" : "your guess") + ". " + CONFIG.uncertaintyNote));
@@ -1668,7 +1793,7 @@ function renderHistory(keepSearchFocus) {
   const summary = el("p", "history-summary",
     "Showing " + records.length + (records.length === 1 ? " activity" : " activities") +
     (historyView === "all" ? " from all time" : " in " + historyPeriodLabel()) +
-    " · total carbon " + formatNumber(totals.carbonKg, 2) + " kgCO₂e");
+    " · total carbon " + formatCarbon(totals.carbonKg, 2));
   summary.setAttribute("aria-live", "polite");
   card.appendChild(summary);
 
@@ -1697,9 +1822,9 @@ function renderHistory(keepSearchFocus) {
     const row = el("div", "record");
     const main = el("div", "record-main");
     main.appendChild(el("div", "record-title", activityTitle(activity)));
-    let detail = formatNumber(activity.quantity, 2) + " " + unitFor(activity.category);
+    let detail = formatQuantity(activity.category, activity.quantity, 2);
     if (activity.items !== null) detail += " · " + activity.items + " items";
-    if (result) detail += " · " + formatNumber(result.kgCO2e, 2) + " kgCO₂e";
+    if (result) detail += " · " + formatCarbon(result.kgCO2e, 2);
     main.appendChild(el("div", "muted", detail));
     const badge = el("span", "badge" + (result && result.measured ? "" : " badge-est"),
       CONFIG.sources[activity.source].label + (result && result.measured ? " · exact" : " · your guess"));
@@ -1772,12 +1897,23 @@ function buildMonthlyCsv(monthKey) {
   const lines = [];
   lines.push(["ECO TRACK monthly report", monthLabel(monthKey)].map(csvCell).join(","));
   lines.push(["Scope", "Logged activities only; pilot factors " + CONFIG.factorVersion].map(csvCell).join(","));
+  lines.push(["Units", (isImperial()
+    ? "Imperial (miles, US gallons, lb, lbCO2e) with exact metric columns beside them"
+    : "Metric (km, litres, kg, kgCO2e)") +
+    ". Stored and calculated in metric; converted with exact constants " +
+    "(1 mile = 1.609344 km, 1 US gallon = 3.785411784 litres, " +
+    "1 lb = 0.45359237 kg, 1 kg = 2.2046226218 lb)."].map(csvCell).join(","));
   lines.push(["Method", CONFIG.factorSourceNote].map(csvCell).join(","));
   lines.push(["Limitations", "Pilot estimates. " + CONFIG.uncertaintyNote +
     " Not a certified inventory or regulatory assurance."].map(csvCell).join(","));
   lines.push("");
-  lines.push(["date","category","detail","quantity","unit","items","source","measured_or_estimated",
-    "factor_kgCO2e_per_unit","factor_version","kgCO2e","note"].map(csvCell).join(","));
+  lines.push(["date","category","detail",
+    "quantity_your_unit","unit_your_unit",
+    "quantity_metric","unit_metric",
+    "items","source","measured_or_estimated",
+    "factor_kgCO2e_per_metric_unit","factor_version",
+    "carbon_your_unit","carbon_unit_your_unit","kgCO2e","note"]
+    .map(csvCell).join(","));
   activitiesInMonth(monthKey)
     .slice()
     .sort(function (a, b) { return a.date.localeCompare(b.date); })
@@ -1787,20 +1923,27 @@ function buildMonthlyCsv(monthKey) {
         activity.date,
         CATEGORY_LABELS[activity.category],
         activityTitle(activity),
-        activity.quantity,
+        fromMetricQuantity(activity.category, activity.quantity).toFixed(6),
         unitFor(activity.category),
+        activity.quantity,
+        metricUnitFor(activity.category),
         activity.items === null ? "" : activity.items,
         CONFIG.sources[activity.source].label,
         result && result.measured ? "measured" : "estimated",
         result ? result.factor.factor : "",
         CONFIG.factorVersion,
+        result ? fromMetricCarbon(result.kgCO2e).toFixed(3) : "",
+        carbonUnit().replace("₂", "2"),
         result ? result.kgCO2e.toFixed(3) : "",
         activity.note
       ].map(csvCell).join(","));
     });
   const totals = monthTotals(monthKey);
   lines.push("");
-  lines.push(["Total logged carbon (kgCO2e)", totals.carbonKg.toFixed(3)].map(csvCell).join(","));
+  lines.push(["Total logged carbon (" + carbonUnit().replace("₂", "2") + ")",
+    fromMetricCarbon(totals.carbonKg).toFixed(3)].map(csvCell).join(","));
+  lines.push(["Total logged carbon (kgCO2e, metric)",
+    totals.carbonKg.toFixed(3)].map(csvCell).join(","));
   return lines.join("\n");
 }
 
@@ -1963,7 +2106,7 @@ function carbonDonut(totals) {
       ? totals.byCategory[c].carbonKg / totals.carbonKg : 0;
     return { category: c, share: share,
       text: CATEGORY_LABELS[c] + " " + Math.round(share * 100) + "% (" +
-        formatNumber(totals.byCategory[c].carbonKg, 1) + " kgCO₂e)" };
+        formatCarbon(totals.byCategory[c].carbonKg, 1) + ")" };
   });
   svg.setAttribute("aria-label", "Donut chart of carbon by type: " +
     (parts.length ? parts.map(function (p) { return p.text; }).join(", ")
@@ -1994,13 +2137,13 @@ function carbonDonut(totals) {
   centre.setAttribute("x", size / 2); centre.setAttribute("y", size / 2 - 4);
   centre.setAttribute("text-anchor", "middle");
   centre.setAttribute("class", "donut-centre");
-  centre.textContent = formatNumber(totals.carbonKg, 0);
+  centre.textContent = formatNumber(fromMetricCarbon(totals.carbonKg), 0);
   svg.appendChild(centre);
   const centreSub = document.createElementNS("http://www.w3.org/2000/svg", "text");
   centreSub.setAttribute("x", size / 2); centreSub.setAttribute("y", size / 2 + 16);
   centreSub.setAttribute("text-anchor", "middle");
   centreSub.setAttribute("class", "donut-centre-sub");
-  centreSub.textContent = "kgCO₂e total";
+  centreSub.textContent = carbonUnit() + " total";
   svg.appendChild(centreSub);
   return svg;
 }
@@ -2017,7 +2160,7 @@ function miniBarChart(bars, ariaPrefix) {
     const col = el("div", "bar-col");
     col.title = b.aria;
     col.appendChild(el("div", "bar-val",
-      b.recordCount ? formatNumber(b.carbonKg, 0) : "—"));
+      b.recordCount ? formatNumber(fromMetricCarbon(b.carbonKg), 0) : "—"));
     const bar = el("div", "bar");
     bar.style.height =
       Math.max(3, Math.round((b.carbonKg / maxCarbon) * 100)) + "px";
@@ -2071,23 +2214,22 @@ function renderReportStats(monthKey) {
       grid.appendChild(metricCard(
         CATEGORY_STYLE[c].icon + " " + CATEGORY_LABELS[c],
         bucket.count
-          ? formatNumber(bucket.quantity, c === "waste" ? 1 : 0) +
-            " " + unitFor(c)
+          ? formatQuantityAuto(c, bucket.quantity)
           : null,
         bucket.count
-          ? formatNumber(bucket.carbonKg, 1) + " kgCO₂e · " +
-            formatNumber(bucket.quantity / stats.household, 1) + " " +
-            unitFor(c) + " for each person · " + bucket.count +
+          ? formatCarbon(bucket.carbonKg, 1) + " · " +
+            formatQuantity(c, bucket.quantity / stats.household, 1) +
+            " for each person · " + bucket.count +
             (bucket.count === 1 ? " activity" : " activities")
           : "Nothing added for this type this month.",
         null));
     });
     totalsCard.appendChild(grid);
     totalsCard.appendChild(el("p", null,
-      "🌍 Total carbon: " + formatNumber(totals.carbonKg, 1) +
-      " kgCO₂e · " + formatNumber(stats.perPersonKg, 1) +
-      " kgCO₂e for each person · about " +
-      formatNumber(stats.averagePerDay, 1) + " kgCO₂e a day."));
+      "🌍 Total carbon: " + formatCarbon(totals.carbonKg, 1) +
+      " · " + formatCarbon(stats.perPersonKg, 1) +
+      " for each person · about " +
+      formatCarbon(stats.averagePerDay, 1) + " a day."));
     if (stats.topCategory) {
       const top = totals.byCategory[stats.topCategory];
       const share = totals.carbonKg > 0
@@ -2095,8 +2237,8 @@ function renderReportStats(monthKey) {
       totalsCard.appendChild(el("p", null,
         "🎯 Biggest source: " + CATEGORY_STYLE[stats.topCategory].icon +
         " " + CATEGORY_LABELS[stats.topCategory] + " — " + share +
-        "% of your carbon (" + formatNumber(top.carbonKg, 1) +
-        " kgCO₂e). Small savings here help the most."));
+        "% of your carbon (" + formatCarbon(top.carbonKg, 1) +
+        "). Small savings here help the most."));
     }
     totalsCard.appendChild(el("p", "muted",
       changeText(totals.carbonKg, stats.prevTotals.carbonKg,
@@ -2130,7 +2272,7 @@ function renderReportStats(monthKey) {
       item.appendChild(swatch);
       item.appendChild(document.createTextNode(
         CATEGORY_STYLE[c].icon + " " + CATEGORY_LABELS[c] + " — " +
-        share + "% · " + formatNumber(bucket.carbonKg, 1) + " kgCO₂e · " +
+        share + "% · " + formatCarbon(bucket.carbonKg, 1) + " · " +
         bucket.count + (bucket.count === 1 ? " activity" : " activities")));
       legend.appendChild(item);
     });
@@ -2142,7 +2284,7 @@ function renderReportStats(monthKey) {
       shareCard.appendChild(statBar(
         CATEGORY_STYLE[c].icon + " " + CATEGORY_LABELS[c],
         Math.round(share) + "% · " +
-          formatNumber(bucket.carbonKg, 1) + " kgCO₂e",
+          formatCarbon(bucket.carbonKg, 1),
         share, CATEGORY_STYLE[c].color));
     });
   }
@@ -2159,7 +2301,7 @@ function renderReportStats(monthKey) {
       return { carbonKg: m.carbonKg, recordCount: m.recordCount,
         label: monthLabel(m.key).split(" ")[0], subLabel: m.key.slice(0, 4),
         aria: monthLabel(m.key) + ": " + (m.recordCount
-          ? formatNumber(m.carbonKg, 1) + " kgCO₂e" : "nothing added") };
+          ? formatCarbon(m.carbonKg, 1) : "nothing added") };
     }),
     "Bar chart of monthly carbon for 12 months"));
   const years = yearlyCarbon();
@@ -2176,7 +2318,7 @@ function renderReportStats(monthKey) {
           label: String(y.year), subLabel: "Year " + y.yearNumber,
           aria: "Year " + y.yearNumber + " (" + y.year + "): " +
             (y.recordCount
-              ? formatNumber(y.carbonKg, 1) + " kgCO₂e" : "nothing added") };
+              ? formatCarbon(y.carbonKg, 1) : "nothing added") };
       }),
       "Bar chart of carbon for each year"));
   }
@@ -2192,20 +2334,20 @@ function renderReportStats(monthKey) {
   } else {
     const grid = el("div", "grid");
     grid.appendChild(metricCard("🌟 Best month (lowest carbon)",
-      formatNumber(stats.bestMonth.carbonKg, 1) + " kgCO₂e",
+      formatCarbon(stats.bestMonth.carbonKg, 1),
       monthLabel(stats.bestMonth.key), null));
     grid.appendChild(metricCard("🔺 Highest month",
-      formatNumber(stats.worstMonth.carbonKg, 1) + " kgCO₂e",
+      formatCarbon(stats.worstMonth.carbonKg, 1),
       monthLabel(stats.worstMonth.key), null));
     grid.appendChild(metricCard("📆 Average a month",
-      formatNumber(stats.averagePerActiveMonth, 1) + " kgCO₂e",
+      formatCarbon(stats.averagePerActiveMonth, 1),
       "Across " + stats.activeMonths +
         (stats.activeMonths === 1 ? " month" : " months") +
         " with activities added", null));
     grid.appendChild(metricCard("👤 Each person this month",
-      formatNumber(stats.perPersonKg, 1) + " kgCO₂e",
-      "About " + formatNumber(stats.averagePerDay / stats.household, 1) +
-        " kgCO₂e a day for each person", null));
+      formatCarbon(stats.perPersonKg, 1),
+      "About " + formatCarbon(stats.averagePerDay / stats.household, 1) +
+        " a day for each person", null));
     recordsCard.appendChild(grid);
   }
   wrap.appendChild(recordsCard);
@@ -2232,8 +2374,8 @@ function renderReportStats(monthKey) {
       "Eco Score " + score.score + " out of 100");
     row.appendChild(ring);
     row.appendChild(el("p", null,
-      formatNumber(score.perPersonKg, 1) +
-      " kgCO₂e for each person this month, from what you added."));
+      formatCarbon(score.perPersonKg, 1) +
+      " for each person this month, from what you added."));
     scoreCard.appendChild(row);
   }
   stats.breakdown.forEach(function (part) {
@@ -2322,17 +2464,17 @@ function renderReport() {
       const row = document.createElement("tr");
       row.appendChild(el("td", null, CATEGORY_LABELS[category]));
       row.appendChild(el("td", null, bucket.count
-        ? formatNumber(bucket.quantity, 1) + " " + unitFor(category)
+        ? formatQuantity(category, bucket.quantity, 1)
         : "nothing added"));
       row.appendChild(el("td", null, bucket.count
-        ? formatNumber(bucket.carbonKg, 1) + " kgCO₂e"
+        ? formatCarbon(bucket.carbonKg, 1)
         : "—"));
       table.appendChild(row);
     });
     const totalRow = document.createElement("tr");
     totalRow.appendChild(el("td", null, "Total carbon"));
     totalRow.appendChild(el("td", null, totals.recordCount + " activities"));
-    totalRow.appendChild(el("td", null, formatNumber(totals.carbonKg, 1) + " kgCO₂e"));
+    totalRow.appendChild(el("td", null, formatCarbon(totals.carbonKg, 1)));
     table.appendChild(totalRow);
     scroll.appendChild(table);
     card.appendChild(scroll);
@@ -2360,7 +2502,7 @@ function renderReport() {
       row.appendChild(el("td", null, y.recordCount
         ? String(y.recordCount) : "nothing added"));
       row.appendChild(el("td", null, y.recordCount
-        ? formatNumber(y.carbonKg, 1) + " kgCO₂e" : "—"));
+        ? formatCarbon(y.carbonKg, 1) : "—"));
       yTable.appendChild(row);
     });
     yScroll.appendChild(yTable);
@@ -2401,8 +2543,14 @@ function renderFactors() {
   card.appendChild(el("h2", null, "🔢 How we calculate"));
   card.appendChild(el("p", "explain",
     "A “factor” is the number we multiply by. Example: 1 unit of " +
-    "electricity × 0.716 = 0.716 kg of carbon. This page shows every " +
-    "factor we use, so nothing is hidden."));
+    "electricity × 0.716 = 0.716 kg of carbon" +
+    (isImperial() ? " (about 1.58 lb)" : "") +
+    ". This page shows every factor we use, so nothing is hidden." +
+    (isImperial()
+      ? " Because you chose Imperial, the table also shows each factor " +
+        "per mile / US gallon / lb, in lbCO₂e — converted exactly from " +
+        "the metric factor beside it."
+      : "")));
   card.appendChild(el("p", "muted",
     "Every result shows which factor we used and whether your number was " +
     "exact or a guess. If we have no trusted factor, we say so — we never " +
@@ -2413,27 +2561,36 @@ function renderFactors() {
   const scroll = el("div", "table-scroll");
   const table = document.createElement("table");
   const head = document.createElement("tr");
-  ["Activity", "Unit", "Carbon per unit (kgCO₂e)", "Version"].forEach(function (text) {
+  ["Activity", "Your unit", "Carbon per your unit (" + carbonUnit() + ")",
+   "Metric factor (kgCO₂e per metric unit)", "Version"].forEach(function (text) {
     head.appendChild(el("th", null, text));
   });
   table.appendChild(head);
 
-  function addRow(factor) {
+  function addRow(category, factor) {
+    // Factor per ONE of the user's units, in the user's carbon unit:
+    // metric factor x metric units in one user unit, then kg -> lb.
+    const metricPerUserUnit = toMetricQuantity(category, 1);
+    const userFactor = fromMetricCarbon(factor.factor * metricPerUserUnit);
     const row = document.createElement("tr");
     row.appendChild(el("td", null, factor.label));
-    row.appendChild(el("td", null, factor.unit));
-    row.appendChild(el("td", null, String(factor.factor)));
+    row.appendChild(el("td", null, unitFor(category)));
+    row.appendChild(el("td", null,
+      String(parseFloat(userFactor.toPrecision(6)))));
+    row.appendChild(el("td", null,
+      factor.factor + " / " + metricUnitFor(category)));
     row.appendChild(el("td", null, CONFIG.factorVersion));
     table.appendChild(row);
   }
-  addRow(CONFIG.factors.electricity);
+  addRow("electricity", CONFIG.factors.electricity);
   Object.keys(CONFIG.factors.transport).forEach(function (key) {
-    addRow(CONFIG.factors.transport[key]);
+    addRow("transport", CONFIG.factors.transport[key]);
   });
-  addRow(CONFIG.factors.water);
+  addRow("water", CONFIG.factors.water);
   Object.keys(CONFIG.factors.waste).forEach(function (key) {
     const factor = CONFIG.factors.waste[key];
-    addRow({ label: "Waste — " + factor.label, unit: factor.unit, factor: factor.factor });
+    addRow("waste",
+      { label: "Waste — " + factor.label, factor: factor.factor });
   });
 
   scroll.appendChild(table);
@@ -2486,10 +2643,17 @@ function renderSettings() {
     "We use this to show numbers for each person."));
 
   const unitsSelect = makeSelect("s-units", [
-    { value: "metric", label: "Metric (kWh, km, litres, kg)" },
-    { value: "imperial", label: "Imperial (saved as your choice; numbers still show metric for now)" }
+    { value: "metric", label: "Metric (kWh, km, litres, kg, kgCO₂e)" },
+    { value: "imperial", label: "Imperial (kWh, miles, US gallons, lb, lbCO₂e)" }
   ], state.profile.units);
-  profileForm.appendChild(field("Units you prefer", unitsSelect));
+  profileForm.appendChild(field("Units you prefer", unitsSelect,
+    "Type amounts and see every result in these units — Add activity, " +
+    "Home, My activities, Report, charts and the AI Assistant all follow " +
+    "your choice. Inside, ECO TRACK always calculates in metric and " +
+    "converts with exact numbers (1 mile = 1.609344 km, " +
+    "1 US gallon = 3.785411784 litres, 1 lb = 0.45359237 kg), so your " +
+    "result stays accurate and switching units never changes your saved " +
+    "data. Electricity is kWh in both. Tap Save profile to apply."));
 
   const saveProfileBtn = el("button", "btn", "Save profile");
   saveProfileBtn.type = "submit";
@@ -2508,8 +2672,19 @@ function renderSettings() {
       units: unitsSelect.value
     });
     if (saveState()) {
-      profileMessage.appendChild(el("div", "success", "Saved. Your details stay on this device."));
+      profileMessage.appendChild(el("div", "success",
+        "Saved. Your details stay on this device. Numbers now show in " +
+        (isImperial() ? "Imperial (miles, US gallons, lb, lbCO₂e)."
+                      : "Metric (km, litres, kg, kgCO₂e).")));
+      // Refresh every other section so the new units show everywhere
+      // at once (Settings itself stays, so this message remains).
       renderDashboard();
+      if (editingId === null) renderAdd(null);
+      renderHistory();
+      renderReport();
+      renderAssistant();
+      renderAssistantPopup();
+      renderFactors();
     } else {
       profileMessage.appendChild(el("div", "error", "Sorry, we could not save. Your browser may be blocking storage."));
     }
@@ -2740,7 +2915,7 @@ const ASSISTANT_TIPS = {
     { text: "Join small trips together into one trip, and keep tyres at the right pressure.", effort: "Easy", direction: "Less fuel used" }
   ],
   water: [
-    { text: "Fix dripping taps — a slow drip wastes many litres every day.", effort: "Easy", direction: "Less water used" },
+    { text: "Fix dripping taps — a slow drip wastes a lot of water every day.", effort: "Easy", direction: "Less water used" },
     { text: "Use a bucket for washing vehicles and floors instead of a running hose.", effort: "Easy", direction: "Less water used" },
     { text: "Reuse rinse water for plants where it is safe, and water plants in the cool morning or evening.", effort: "Easy", direction: "Less water used" }
   ],
@@ -2787,9 +2962,9 @@ function assistantAnswer(rawText) {
   // Which type is the question about, if any?
   let askedCategory = null;
   if (/electric|power|unit|kwh|bill|fan|ac\b|light/.test(text)) askedCategory = "electricity";
-  else if (/water|litre|liter|tap|shower/.test(text)) askedCategory = "water";
-  else if (/waste|rubbish|garbage|plastic|recycle|compost|landfill/.test(text)) askedCategory = "waste";
-  else if (/travel|transport|car|bus|train|flight|trip|drive|km\b/.test(text)) askedCategory = "transport";
+  else if (/water|litre|liter|gallon|tap|shower/.test(text)) askedCategory = "water";
+  else if (/waste|rubbish|garbage|plastic|recycle|compost|landfill|pound|\blb\b/.test(text)) askedCategory = "waste";
+  else if (/travel|transport|car|bus|train|flight|trip|drive|km\b|mile/.test(text)) askedCategory = "transport";
 
   // --- Tips for one type ---
   if (/tip|advice|suggest|idea/.test(text) && askedCategory) {
@@ -2803,9 +2978,8 @@ function assistantAnswer(rawText) {
       personal = " In " + monthName + " you added " + bucket.count + " " +
         CATEGORY_LABELS[askedCategory].toLowerCase() + " " +
         (bucket.count === 1 ? "activity" : "activities") + " (" +
-        formatNumber(bucket.quantity, bucket.quantity < 10 ? 1 : 0) + " " +
-        unitFor(askedCategory) + ", about " + formatNumber(bucket.carbonKg, 1) +
-        " kgCO₂e).";
+        formatQuantityAuto(askedCategory, bucket.quantity) +
+        ", about " + formatCarbon(bucket.carbonKg, 1) + ").";
     }
     return {
       text: "Simple " + CATEGORY_LABELS[askedCategory].toLowerCase() + " tips:" +
@@ -2820,7 +2994,7 @@ function assistantAnswer(rawText) {
     if (!stats.topCategory || totals.carbonKg <= 0) {
       return {
         text: "Your added activities in " + monthName + " make about " +
-          formatNumber(totals.carbonKg, 1) + " kgCO₂e in total, so no single " +
+          formatCarbon(totals.carbonKg, 1) + " in total, so no single " +
           "type stands out yet. Add a few more types and I can point to the biggest one." +
           uncertainty,
         actions: [assistantAction("electricity")]
@@ -2832,9 +3006,9 @@ function assistantAnswer(rawText) {
     return {
       text: "Your biggest impact in " + monthName + " is " +
         CATEGORY_LABELS[top] + ": about " +
-        formatNumber(totals.byCategory[top].carbonKg, 1) + " kgCO₂e, which is " +
-        share + "% of your total " + formatNumber(totals.carbonKg, 1) +
-        " kgCO₂e. Small savings there will help the most." + uncertainty,
+        formatCarbon(totals.byCategory[top].carbonKg, 1) + ", which is " +
+        share + "% of your total " + formatCarbon(totals.carbonKg, 1) +
+        ". Small savings there will help the most." + uncertainty,
       actions: [assistantAction(top)]
     };
   }
@@ -2867,15 +3041,15 @@ function assistantAnswer(rawText) {
     }).map(function (c) {
       const b = totals.byCategory[c];
       return CATEGORY_LABELS[c] + ": " +
-        formatNumber(b.quantity, b.quantity < 10 ? 1 : 0) + " " + unitFor(c) +
-        " (about " + formatNumber(b.carbonKg, 1) + " kgCO₂e)";
+        formatQuantityAuto(c, b.quantity) +
+        " (about " + formatCarbon(b.carbonKg, 1) + ")";
     });
     const score = ecoScore(monthKey);
     return {
       text: "Your " + monthName + " summary: " + totals.recordCount +
         (totals.recordCount === 1 ? " activity" : " activities") +
-        ", about " + formatNumber(totals.carbonKg, 1) + " kgCO₂e in total (" +
-        formatNumber(stats.perPersonKg, 1) + " kg per person, household of " +
+        ", about " + formatCarbon(totals.carbonKg, 1) + " in total (" +
+        formatCarbon(stats.perPersonKg, 1) + " per person, household of " +
         stats.household + ").\n" + parts.join("\n") + "\n" +
         changeText(totals.carbonKg, stats.prevTotals.carbonKg,
           monthLabel(previousMonthKey(monthKey))) +
@@ -2931,8 +3105,8 @@ function assistantAnswer(rawText) {
         "Carbon 30%, Waste 25%, Water 20%, Energy 15% and Travel 10%." +
         (score
           ? " Your " + monthName + " Eco Score is " + score.score +
-            " out of 100, from about " + formatNumber(score.perPersonKg, 1) +
-            " kgCO₂e per person."
+            " out of 100, from about " + formatCarbon(score.perPersonKg, 1) +
+            " per person."
           : " You do not have enough added in " + monthName +
             " yet for a fair score — add a few more types first.") + uncertainty,
       actions: hasData ? [] : [assistantAction("electricity")]
@@ -2978,7 +3152,8 @@ function assistantAnswer(rawText) {
     if (/install|download|home screen/.test(text)) return { text: "To install ECO TRACK free: on Android open it in Chrome and tap Install app in Settings. On iPhone open it in Safari, tap Share, then Add to Home Screen. It then opens like an app and works offline.", actions: [] };
     if (/location|gps|place|coordinate/.test(text)) return { text: "Location is optional. On Home, the card shows Location tracking: OFF. Tap Use my location and allow permission only if you want readings named for your place. It is checked only when you tap, never in the background. While it is ON a small OpenStreetMap map with a marker shows in the card; Turn off location tracking clears it and removes the map. You can also type country and region in Settings.", actions: [] };
     if (/backup|export|import|save my data|transfer/.test(text)) return { text: "In Settings you can Download backup (a file with all your data) and Bring back a backup to restore it. Keep the backup file somewhere safe — your data lives only on this device, so a backup protects it if the phone is lost.", actions: [] };
-    if (/factor|calculate|formula|how.*(number|result|carbon)/.test(text)) return { text: "Every result is amount × factor. Example: 1 unit of electricity × 0.716 = 0.716 kgCO₂e. Open How we calculate to see every factor and its version. Factors are early pilot estimates (" + CONFIG.factorVersion + "), never invented on the spot." + uncertainty, actions: [] };
+    if (/unit|metric|imperial|mile|gallon|pound/.test(text)) return { text: "You are using " + (isImperial() ? "Imperial units: miles, US gallons, lb and lbCO₂e (electricity stays kWh)." : "Metric units: km, litres, kg and kgCO₂e.") + " Change it any time in Settings, About you, Units you prefer, then Save profile. Inside, the app always calculates in metric and converts with exact numbers (1 mile = 1.609344 km, 1 US gallon = 3.785411784 litres, 1 lb = 0.45359237 kg), so results stay accurate and switching never changes your saved data.", actions: [] };
+    if (/factor|calculate|formula|how.*(number|result|carbon)/.test(text)) return { text: "Every result is amount × factor. Example: 1 unit of electricity × 0.716 = 0.716 kgCO₂e" + (isImperial() ? " (about 1.58 lbCO₂e)" : "") + ". Open How we calculate to see every factor in your units and its version. Factors are early pilot estimates (" + CONFIG.factorVersion + "), never invented on the spot." + uncertainty, actions: [] };
     if (/offline|internet|without net/.test(text)) return { text: "Yes, ECO TRACK works offline after it has loaded once, especially if installed to your home screen. Your data is stored on this device. Only the optional place-name lookup and the small location map need internet, and only after you tap Use my location.", actions: [] };
     if (/household|family|people|per person/.test(text)) return { text: "Set household size in Settings (About you). Per-person numbers divide the household total by that many people, so homes of different sizes can compare fairly. Your household is currently " + stats.household + ".", actions: [] };
     if (/chart|year|12 month|graph/.test(text)) return { text: "The Home chart shows the last 12 months — one full year. Tap Years to see one bar for each year of use: Year 1, Year 2, Year 3 and so on. Report has more pictures: donut, trend, records and Eco Score breakdown.", actions: [] };
