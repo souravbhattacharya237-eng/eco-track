@@ -8,8 +8,10 @@ footprint with transparent, traceable pilot calculations.
 
 This repository contains the **first working MVP**: a secure, static web app
 (no build step, no server, no accounts) designed for free hosting on
-**GitHub Pages**. Your data stays in your browser on your device; nothing is
-sent anywhere.
+**GitHub Pages**. Your data stays in your browser on your device. The only
+exception is the optional location feature: if you tap “Use my location”,
+your coordinates are sent once to OpenStreetMap to look up the place name
+(see *Location* below).
 
 > **Honest scope:** pilot estimates only. ECO TRACK does not provide certified
 > carbon inventories, regulatory assurance, third-party verification, or legal
@@ -17,8 +19,13 @@ sent anywhere.
 
 ## Features (MVP)
 
-- Onboarding/profile: name, country (default India), region (West Bengal),
-  household size, preferred units — stored on-device.
+- Onboarding/profile: name, country, region, household size, preferred
+  units — stored on-device. Country/region start empty (no assumed place).
+- **Location card on Home:** tap “Use my location”, allow permission, and
+  the app shows your city/region/country, coordinates (rounded to
+  3 decimals), accuracy and last-updated time, so readings are clearly
+  for your place. Never asked on load; “Clear location” removes it;
+  manual country/region in Settings is the fallback.
 - Dashboard: carbon, electricity, water and waste indicator cards with
   "not enough data" states, ECO SCORE with insufficient-data handling,
   6-month carbon trend chart, top impact driver and next best actions.
@@ -110,7 +117,18 @@ Open `styles.css`. The first block (`:root`) defines every colour, e.g.
 ### Change defaults (country, region, household)
 
 Edit `defaultProfile` in the `CONFIG` block of `app.js`. Existing users keep
-their saved profile; only new users get the new defaults.
+their saved profile; only new users get the new defaults. Country/region
+are empty by default on purpose — do not hard-code a place, or every
+visitor will see readings labelled for somewhere they are not.
+
+### Change the location lookup
+
+Location settings live in `CONFIG.location` in `app.js`: the reverse-geocode
+URL, displayed coordinate decimals, and timeouts. If you change
+`geocodeUrl`, you must also change the `connect-src` address in
+`index.html` to match, or the browser's security policy will block it.
+Remember to bump `CACHE_VERSION` in `service-worker.js` after editing
+shell files, so installed apps download the new version.
 
 ### Edit safely — three rules
 
@@ -118,10 +136,39 @@ their saved profile; only new users get the new defaults.
    page with `textContent` only, which is what stops typed text from running
    as code. Keep it that way.
 2. **No external scripts, fonts or trackers.** The security policy in
-   `index.html` blocks them on purpose.
+   `index.html` blocks them on purpose. Its only external allowance is
+   `connect-src https://nominatim.openstreetmap.org` for the optional,
+   tap-only location place-name lookup — keep it that narrow.
 3. **Test after editing:** open the app, add one activity of each type, check
    the dashboard, history, report CSV and settings export still work. If the
    page goes blank, undo your last change (GitHub keeps every version).
+
+## Location — readings for your place
+
+The Home screen has a **Your location** card. A new visitor sees
+“Location not set” — the app does not assume West Bengal, India, or
+anywhere else.
+
+1. Tap **Use my location**. Your browser asks permission (the app never
+   asks on load). Refusing is fine — type country/region in Settings
+   instead.
+2. With permission, the device provides coordinates, which are sent
+   **once** to OpenStreetMap Nominatim
+   (`https://nominatim.openstreetmap.org/reverse`) to get the
+   city/region/country name. If that lookup fails, the coordinates are
+   still saved and shown.
+3. The card then shows the place, coordinates rounded to 3 decimals,
+   accuracy in metres and when it was updated, and the dashboard states
+   that readings/calculations are for that place. The profile
+   country/region are updated to match. Note the pilot emission factors
+   themselves are still the labelled pilot set (see Factors) — location
+   names your place; it does not silently swap in unverified local factors.
+4. **Clear location** removes the stored coordinates/place from the
+   device. Location is stored only in local storage, with a timestamp,
+   and is included in JSON export/import like other app data.
+
+Denied, unavailable and timeout cases each show a clear message with the
+manual Settings fallback. See `privacy.html` for the full explanation.
 
 ## Roadmap (from the blueprint)
 

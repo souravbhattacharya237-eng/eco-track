@@ -34,20 +34,48 @@
     <h3>The short version</h3>
     <p>ECO TRACK has <strong>no accounts, no server, no tracking and no ads</strong>.
     Everything you enter stays in your own browser on your own device.
-    Nothing is sent to us or to anyone else.</p>
+    The one exception is the optional location feature described below:
+    if — and only if — you tap “Use my location”, your coordinates are
+    sent once to OpenStreetMap to look up the place name. Nothing is
+    sent to us.</p>
 
     <h3>What data the app stores</h3>
     <ul class="tight">
       <li>Your optional profile (name, country, region, household size, units).</li>
+      <li>Your optional location (coordinates, place name, accuracy and the
+      time it was set) — only if you tap “Use my location” and allow it.</li>
       <li>The activities you log (electricity, transport, water, waste).</li>
       <li>Your consent preferences.</li>
     </ul>
     <p>This data is saved in your browser's local storage on your device only.
-    We cannot see it, because it never leaves your device.</p>
+    We cannot see it. Apart from the one optional place-name lookup below,
+    it never leaves your device.</p>
+
+    <h3>Location (optional, only with your permission)</h3>
+    <ul class="tight">
+      <li>The app <strong>never asks for location when it opens</strong>.</li>
+      <li>Only when you tap <strong>“Use my location”</strong> on the Home
+      screen does your browser ask your permission and provide coordinates.
+      You can refuse; the app still works, and you can type your country
+      and region manually in Settings instead.</li>
+      <li>After that tap, the coordinates are sent <strong>once</strong> to
+      OpenStreetMap's Nominatim service
+      (<em>nominatim.openstreetmap.org</em>) to turn them into a city /
+      region / country name, so your readings are shown for your place.
+      OpenStreetMap processes that request under its own privacy policy.
+      No name, activities or other app data are sent with it.</li>
+      <li>The coordinates and place name are then stored only on your
+      device. Coordinates are displayed rounded to 3 decimal places
+      (roughly a 100-metre area, not your exact address).</li>
+      <li>Remove it any time with <strong>“Clear location”</strong> on the
+      Home location card, or by deleting all data in Settings.</li>
+    </ul>
 
     <h3>What we collect</h3>
     <p>Nothing. There are no analytics, no cookies for tracking, no advertising
-    identifiers and no third-party scripts, fonts or trackers in the app.</p>
+    identifiers and no third-party scripts, fonts or trackers in the app.
+    The single external request the app can make is the optional
+    OpenStreetMap place-name lookup described above.</p>
 
     <h3>Offline / installed app</h3>
     <p>If you install ECO TRACK to your home screen, a service worker caches
@@ -58,13 +86,16 @@
     <p>The app files are hosted on GitHub Pages. As with any website, the
     hosting provider may process standard technical request data (such as IP
     address) to deliver the files, under GitHub's own privacy statement.
-    The app itself sends no personal data anywhere.</p>
+    The app itself sends no personal data anywhere, except the optional
+    coordinates lookup to OpenStreetMap when you tap “Use my location”.</p>
 
     <h3>Your control</h3>
     <ul class="tight">
       <li><strong>Export:</strong> Settings → Export all data (JSON) any time.</li>
       <li><strong>Delete:</strong> Settings → Delete all my data removes everything
       from this device. Clearing your browser/site data does the same.</li>
+      <li><strong>Location:</strong> Home → Clear location removes the stored
+      coordinates and place name from this device.</li>
       <li>Anyone with access to your unlocked device/browser can see local data,
       so use a device lock.</li>
     </ul>
@@ -88,7 +119,8 @@
 <footer class="footer">
   <p>ECO TRACK · Pilot estimates only — not a certified carbon inventory,
   regulatory assurance, or verification.</p>
-  <p>Your data stays in this browser on this device. Nothing is sent anywhere.</p>
+  <p>Your data stays in this browser on this device. The only exception:
+  one OpenStreetMap place-name lookup if you tap “Use my location”.</p>
 </footer>
 </body>
 </html>

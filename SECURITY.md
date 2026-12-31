@@ -4,15 +4,21 @@
 
 The safest data is data that never leaves the device. This MVP is a
 **client-only static app**: no accounts, no server, no database, no analytics,
-no trackers, and **zero network requests** after the page loads. Activity data
-is stored only in the visitor's own browser (`localStorage`).
+no trackers. Activity data is stored only in the visitor's own browser
+(`localStorage`). The **single network request** the app can make is the
+optional reverse-geocode lookup to OpenStreetMap Nominatim, and only after
+the user taps “Use my location” and grants the browser's permission prompt;
+location is never requested on page load.
 
 ## Protections in place
 
 - **Strict Content Security Policy** (`index.html`): `default-src 'self'`,
-  `script-src 'self'`, `style-src 'self'`, `connect-src 'none'`,
+  `script-src 'self'`, `style-src 'self'`,
+  `connect-src 'self' https://nominatim.openstreetmap.org`,
   `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'`.
-  No inline scripts, no CDN, no external fonts — nothing third-party can load.
+  No inline scripts, no CDN, no external fonts — nothing third-party can
+  load, and the only external address the app may contact is Nominatim
+  for the tap-only location lookup above.
 - **No HTML injection:** user-typed text is only ever rendered with
   `textContent` / DOM APIs. There is no `innerHTML`, no `eval`, and no
   string-built markup anywhere in `app.js`, so stored text cannot execute
@@ -27,6 +33,11 @@ is stored only in the visitor's own browser (`localStorage`).
   `=`, `+`, `-` or `@` are neutralised, and standard CSV quoting is applied.
 - **Referrer policy:** `no-referrer`. No secrets or API keys exist in the
   client code — there is nothing to steal from the bundle.
+- **Location safeguards:** coordinates are requested only on an explicit
+  button tap, validated for range before storage, displayed rounded to
+  3 decimals, sent only to the one Nominatim endpoint above with a
+  timeout/abort, and the response fields are type- and length-checked and
+  rendered with `textContent` only. “Clear location” removes them.
 - **Delete/export controls:** users can export all data as JSON and delete
   everything from the device at any time (Settings → Your data).
 

@@ -12,7 +12,10 @@
   Safety rules used in this file (please keep them when editing):
   - Never put user-typed text into the page as HTML. We always use textContent,
     so typed text can never run as code. (Search this file: there is no innerHTML.)
-  - No eval(), no external scripts, no network requests. Data stays on the device.
+  - No eval(), no external scripts. The ONLY network request is the optional
+    reverse-geocode lookup to OpenStreetMap, and only after the user taps
+    "Use my location" (see CONFIG.location below). All other data stays
+    on the device.
 */
 
 "use strict";
@@ -44,13 +47,36 @@ const CONFIG = {
   maxRecords: 5000,                   // safety limit on stored activities
   maxImportBytes: 1000000,            // safety limit for imported JSON (1 MB)
 
-  // Default profile for a new user (they can change it in Settings)
+  // Default profile for a new user. Country/region start EMPTY on purpose:
+  // the app must not claim a place (e.g. West Bengal, India) for someone
+  // elsewhere. They are filled by "Use my location" on Home, or typed
+  // manually in Settings.
   defaultProfile: {
     name: "",
-    country: "India",
-    region: "West Bengal",
+    country: "",
+    region: "",
     householdSize: 1,
     units: "metric"
+  },
+
+  /*
+    LOCATION (optional, permission-based)
+    ------------------------------------
+    - Nothing is asked on page load. Coordinates are requested ONLY when
+      the user taps "Use my location" on the Home location card.
+    - After that tap, the coordinates are sent ONCE to the reverse-geocode
+      service below to turn them into a city/region/country name.
+    - To change the service, edit geocodeUrl here AND the connect-src line
+      in index.html (the security policy must allow the same address).
+    - coordinateDecimals controls how precisely coordinates are DISPLAYED
+      (3 decimals is roughly a 100-metre area, not an exact address).
+  */
+  location: {
+    geocodeUrl: "https://nominatim.openstreetmap.org/reverse",
+    coordinateDecimals: 3,
+    geolocationTimeoutMs: 10000,   // how long to wait for the device position
+    geocodeTimeoutMs: 8000,        // how long to wait for the place-name lookup
+    maximumAgeMs: 60000            // accept a device position up to 1 min old
   },
 
   /*
@@ -194,6 +220,7 @@ const CATEGORY_LABELS = {
 function emptyState() {
   return {
     profile: Object.assign({}, CONFIG.defaultProfile),
+    location: null,   // set only after the user taps "Use my location"
     consents: { reminders: false, anonymousStats: false },
     activities: []
   };
@@ -267,6 +294,35 @@ function validateProfile(raw) {
   return profile;
 }
 
+// Check a saved/imported location. Returns a clean location or null.
+// Coordinates must be real numbers in range; place names are plain text.
+function validateLocation(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const latitude = Number(raw.latitude);
+  const longitude = Number(raw.longitude);
+  if (!isFinite(latitude) || latitude < -90 || latitude > 90) return null;
+  if (!isFinite(longitude) || longitude < -180 || longitude > 180) return null;
+
+  let accuracyMetres = null;
+  if (raw.accuracyMetres !== null && raw.accuracyMetres !== undefined) {
+    accuracyMetres = Number(raw.accuracyMetres);
+    if (!isFinite(accuracyMetres) || accuracyMetres < 0) accuracyMetres = null;
+  }
+
+  const updatedAt = Number(raw.updatedAt);
+  if (!isFinite(updatedAt) || updatedAt <= 0) return null;
+
+  return {
+    latitude: latitude,
+    longitude: longitude,
+    accuracyMetres: accuracyMetres,
+    city: (typeof raw.city === "string" ? raw.city : "").slice(0, CONFIG.limits.placeMaxLength),
+    region: (typeof raw.region === "string" ? raw.region : "").slice(0, CONFIG.limits.placeMaxLength),
+    country: (typeof raw.country === "string" ? raw.country : "").slice(0, CONFIG.limits.placeMaxLength),
+    updatedAt: updatedAt
+  };
+}
+
 // Parse saved/imported JSON safely, with full schema checks. Never throws.
 function parseState(jsonText) {
   let raw;
@@ -275,6 +331,7 @@ function parseState(jsonText) {
 
   const state = emptyState();
   state.profile = validateProfile(raw.profile);
+  state.location = validateLocation(raw.location);
   if (raw.consents && typeof raw.consents === "object") {
     state.consents.reminders = raw.consents.reminders === true;
     state.consents.anonymousStats = raw.consents.anonymousStats === true;
@@ -473,6 +530,289 @@ document.querySelectorAll(".tab").forEach(function (tab) {
   tab.addEventListener("click", function () { showView(tab.getAttribute("data-view")); });
 });
 
+
+/* =====================================================================
+   6b. LOCATION — optional, only when the user taps "Use my location"
+   ---------------------------------------------------------------------
+   Privacy design (please keep it):
+   - We NEVER ask for location on page load.
+   - Tapping the button asks the browser for coordinates (the browser
+     shows its own permission prompt; the user can refuse).
+   - Only then are the coordinates sent once to OpenStreetMap Nominatim
+     (CONFIG.location.geocodeUrl) to get a city/region/country name.
+   - The result is stored in localStorage on this device, with a
+     timestamp, and can be removed any time with "Clear location".
+   - If anything fails, the user can type country/region in Settings.
+   ===================================================================== */
+
+// Message shown on the location card after an action (success or error).
+let locationMessage = null;   // { type: "success" | "error", text: "..." }
+
+// "Kolkata, West Bengal, India" — or "" when we do not know the place.
+function locationPlaceLabel(location) {
+  if (!location) return "";
+  return [location.city, location.region, location.country]
+    .filter(function (part) { return part; })
+    .join(", ");
+}
+
+// The place the readings are shown for: the detected location if set,
+// otherwise the manually entered profile place, otherwise "".
+function readingsPlaceLabel() {
+  const detected = locationPlaceLabel(state.location);
+  if (detected) return detected;
+  return [state.profile.region, state.profile.country]
+    .filter(function (part) { return part; })
+    .join(", ");
+}
+
+function formatCoordinate(value) {
+  return value.toFixed(CONFIG.location.coordinateDecimals);
+}
+
+function formatLocationTime(timestamp) {
+  const date = new Date(timestamp);
+  if (isNaN(date.getTime())) return "unknown time";
+  return date.toLocaleString(undefined, {
+    day: "numeric", month: "short", year: "numeric",
+    hour: "numeric", minute: "2-digit"
+  });
+}
+
+// Ask OpenStreetMap to turn coordinates into a place name.
+// Returns { city, region, country } with validated plain-text fields.
+// Throws on any problem — the caller still keeps the coordinates.
+function reverseGeocode(latitude, longitude) {
+  const params = new URLSearchParams({
+    format: "jsonv2",
+    lat: String(latitude),
+    lon: String(longitude),
+    zoom: "10",            // city-level detail, not street address
+    addressdetails: "1"
+  });
+  const controller = ("AbortController" in window) ? new AbortController() : null;
+  const timer = controller ? window.setTimeout(function () {
+    controller.abort();
+  }, CONFIG.location.geocodeTimeoutMs) : null;
+
+  return fetch(CONFIG.location.geocodeUrl + "?" + params.toString(), {
+    method: "GET",
+    headers: { "Accept": "application/json" },
+    signal: controller ? controller.signal : undefined
+  }).then(function (response) {
+    if (timer) window.clearTimeout(timer);
+    if (!response.ok) throw new Error("geocode http " + response.status);
+    return response.json();
+  }).then(function (data) {
+    const address = (data && typeof data === "object" &&
+                     data.address && typeof data.address === "object")
+      ? data.address : {};
+    // Only accept plain strings, trimmed and length-limited.
+    function cleanField(value) {
+      return (typeof value === "string")
+        ? value.trim().slice(0, CONFIG.limits.placeMaxLength) : "";
+    }
+    return {
+      city: cleanField(address.city || address.town || address.village ||
+                       address.municipality || address.county),
+      region: cleanField(address.state),
+      country: cleanField(address.country)
+    };
+  }).catch(function (error) {
+    if (timer) window.clearTimeout(timer);
+    throw error;
+  });
+}
+
+// Save a detected location, update the profile place, and re-render.
+function saveDetectedLocation(location, placeNameFound) {
+  state.location = validateLocation(location);
+  if (state.location) {
+    // Keep the profile place in step, so reports/settings agree.
+    // Only overwrite with values we actually received.
+    if (state.location.country) {
+      state.profile.country = state.location.country;
+      state.profile.region = state.location.region; // may be "" — no stale region
+    } else if (state.location.region) {
+      state.profile.region = state.location.region;
+    }
+  }
+  const saved = saveState();
+  const place = locationPlaceLabel(state.location);
+  if (!saved) {
+    locationMessage = { type: "error",
+      text: "Location found, but it could not be saved. Browser storage may be blocked." };
+  } else if (placeNameFound && place) {
+    locationMessage = { type: "success",
+      text: "Location set to " + place + ". Your readings below are for this place." };
+  } else {
+    locationMessage = { type: "success",
+      text: "Coordinates saved, but the place name could not be looked up. " +
+            "You can type your country/region in Settings." };
+  }
+  renderDashboard();
+  renderSettings();   // profile fields now show the detected place
+}
+
+// The button handler. This is the ONLY place geolocation is requested.
+function requestLocation(button) {
+  locationMessage = null;
+
+  if (!("geolocation" in navigator)) {
+    locationMessage = { type: "error",
+      text: "This browser does not support location. Please type your " +
+            "country and region manually in Settings." };
+    renderDashboard();
+    return;
+  }
+  if (!window.isSecureContext) {
+    locationMessage = { type: "error",
+      text: "Location needs a secure (https) page. Please type your " +
+            "country and region manually in Settings." };
+    renderDashboard();
+    return;
+  }
+
+  button.disabled = true;
+  button.textContent = "Locating…";
+
+  navigator.geolocation.getCurrentPosition(
+    function (position) {
+      const coords = position.coords || {};
+      const latitude = Number(coords.latitude);
+      const longitude = Number(coords.longitude);
+      if (!isFinite(latitude) || !isFinite(longitude)) {
+        locationMessage = { type: "error",
+          text: "Your device returned an invalid position. Please try again, " +
+                "or type your country and region manually in Settings." };
+        renderDashboard();
+        return;
+      }
+      const location = {
+        latitude: latitude,
+        longitude: longitude,
+        accuracyMetres: (coords.accuracy !== null && coords.accuracy !== undefined &&
+          isFinite(Number(coords.accuracy))) ? Number(coords.accuracy) : null,
+        city: "", region: "", country: "",
+        updatedAt: Number(position.timestamp) || Date.now()
+      };
+      button.textContent = "Finding your place…";
+      // One lookup, only because the user just tapped the button.
+      reverseGeocode(latitude, longitude).then(function (place) {
+        location.city = place.city;
+        location.region = place.region;
+        location.country = place.country;
+        saveDetectedLocation(location, true);
+      }).catch(function () {
+        // Lookup failed (offline/timeout/service): keep the coordinates.
+        saveDetectedLocation(location, false);
+      });
+    },
+    function (error) {
+      // error.code: 1 = denied, 2 = unavailable, 3 = timeout
+      let text;
+      if (error && error.code === 1) {
+        text = "Location permission was denied, so nothing was taken. " +
+               "You can allow location in your browser settings and try again, " +
+               "or type your country and region manually in Settings.";
+      } else if (error && error.code === 3) {
+        text = "Finding your location timed out. Please try again outdoors " +
+               "or with GPS/Wi-Fi on, or type your country and region " +
+               "manually in Settings.";
+      } else {
+        text = "Your location is currently unavailable. Please try again, " +
+               "or type your country and region manually in Settings.";
+      }
+      locationMessage = { type: "error", text: text };
+      renderDashboard();
+    },
+    {
+      enableHighAccuracy: false,   // city-level is enough; saves battery
+      timeout: CONFIG.location.geolocationTimeoutMs,
+      maximumAge: CONFIG.location.maximumAgeMs
+    }
+  );
+}
+
+function clearLocation() {
+  state.location = null;
+  saveState();
+  locationMessage = { type: "success",
+    text: "Location cleared from this device. Your manually entered " +
+          "country/region in Settings is unchanged." };
+  renderDashboard();
+  renderSettings();
+}
+
+// The prominent Location card at the top of Home.
+function renderLocationCard() {
+  const card = el("div", "card location-card");
+  card.appendChild(el("div", "label", "📍 Your location"));
+
+  const message = el("div");
+  message.setAttribute("aria-live", "polite");
+  if (locationMessage) {
+    message.appendChild(el("div", locationMessage.type, locationMessage.text));
+  }
+  card.appendChild(message);
+
+  const location = state.location;
+  const place = locationPlaceLabel(location);
+  const profilePlace = readingsPlaceLabel();
+
+  if (location) {
+    card.appendChild(el("div", "location-place", place || "Coordinates saved"));
+    card.appendChild(el("p", "muted",
+      "Your readings and calculations below are for " +
+      (place || "this location") + ". Pilot factors are still estimates — " +
+      "see the Factors tab for sources and limits."));
+    const details = [
+      "Coordinates: " + formatCoordinate(location.latitude) + ", " +
+        formatCoordinate(location.longitude)
+    ];
+    if (location.accuracyMetres !== null) {
+      details.push("accuracy ±" + formatNumber(location.accuracyMetres, 0) + " m");
+    }
+    details.push("updated " + formatLocationTime(location.updatedAt));
+    card.appendChild(el("p", "muted", details.join(" · ")));
+  } else {
+    card.appendChild(el("div", "location-place", "Location not set"));
+    card.appendChild(el("p", "muted", profilePlace
+      ? "Your readings below currently use your profile place: " + profilePlace +
+        ". Tap “Use my location” so the app shows readings for where you " +
+        "actually are, or edit the place manually in Settings."
+      : "Tap “Use my location” and allow permission, and the app will show " +
+        "your readings for your own place. Or type your country and region " +
+        "manually in Settings."));
+  }
+
+  card.appendChild(el("p", "muted",
+    "Privacy: your coordinates stay on this device. The only exception is " +
+    "one place-name lookup to OpenStreetMap when you tap the button. " +
+    "Nothing is asked when the app opens."));
+
+  const buttons = el("div", "btn-row");
+  const useBtn = el("button", "btn", location ? "Update my location" : "Use my location");
+  useBtn.type = "button";
+  useBtn.addEventListener("click", function () { requestLocation(useBtn); });
+  buttons.appendChild(useBtn);
+
+  if (location) {
+    const clearBtn = el("button", "btn btn-ghost", "Clear location");
+    clearBtn.type = "button";
+    clearBtn.addEventListener("click", clearLocation);
+    buttons.appendChild(clearBtn);
+  }
+
+  const manualBtn = el("button", "btn btn-ghost", "Set place manually");
+  manualBtn.type = "button";
+  manualBtn.addEventListener("click", function () { showView("settings"); });
+  buttons.appendChild(manualBtn);
+
+  card.appendChild(buttons);
+  return card;
+}
+
 /* =====================================================================
    7. DASHBOARD
    ===================================================================== */
@@ -502,9 +842,10 @@ function renderDashboard() {
   // Hero / onboarding prompt
   const hero = el("div", "card hero");
   hero.appendChild(el("h2", null, name ? "Hello, " + name : "Welcome to ECO TRACK"));
+  const readingsPlace = readingsPlaceLabel();
   hero.appendChild(el("p", "muted",
-    "Your environmental impact for " + monthLabel(monthKey) + " · " +
-    state.profile.region + (state.profile.region ? ", " : "") + state.profile.country +
+    "Your environmental impact for " + monthLabel(monthKey) +
+    (readingsPlace ? " · " + readingsPlace : " · location not set") +
     " · household of " + state.profile.householdSize));
   const heroButtons = el("div", "btn-row");
   const addBtn = el("button", "btn", "＋ Add activity");
@@ -519,6 +860,9 @@ function renderDashboard() {
   }
   hero.appendChild(heroButtons);
   root.appendChild(hero);
+
+  // Location card: shows which place the readings below are for.
+  root.appendChild(renderLocationCard());
 
   // Indicator cards
   const grid = el("div", "grid grid-4");
@@ -1137,8 +1481,9 @@ function renderSettings() {
   const countryInput = makeInput("s-country", "text", state.profile.country);
   countryInput.maxLength = CONFIG.limits.placeMaxLength;
   profileForm.appendChild(field("Country", countryInput,
-    "Pilot factors are tuned for India. Other regions: logging works, " +
-    "treat calculations as rough until regional factors are reviewed."));
+    "Manual fallback if you do not use location. Pilot factors are tuned " +
+    "for India; elsewhere treat calculations as rough until regional " +
+    "factors are reviewed."));
 
   const regionInput = makeInput("s-region", "text", state.profile.region);
   regionInput.maxLength = CONFIG.limits.placeMaxLength;
@@ -1183,12 +1528,15 @@ function renderSettings() {
   profileCard.appendChild(profileForm);
   root.appendChild(profileCard);
 
-  // Consent toggles (stored locally; nothing is sent anywhere in this MVP)
+  // Consent toggles (stored locally; the only network use is the optional
+  // location place-name lookup described on the Home location card)
   const consentCard = el("div", "card");
   consentCard.appendChild(el("h2", null, "Privacy & consent"));
   consentCard.appendChild(el("p", "muted",
-    "This MVP has no accounts and no server. Your data never leaves this browser. " +
-    "These preferences are stored only so a future version can honour them."));
+    "This MVP has no accounts and no server. Your data stays in this browser; " +
+    "the only exception is the one OpenStreetMap place-name lookup when you " +
+    "tap \u201cUse my location\u201d on Home. These preferences are stored only " +
+    "so a future version can honour them."));
 
   function consentRow(key, title, description) {
     const row = el("div", "switch-row");
@@ -1337,7 +1685,9 @@ function renderSettings() {
   const securityCard = el("div", "card");
   securityCard.appendChild(el("h2", null, "Security & privacy"));
   const points = [
-    "No accounts, no server, no tracking, no external requests — data stays in this browser.",
+    "No accounts, no server, no tracking. Data stays in this browser; the only " +
+      "network request is the optional OpenStreetMap place-name lookup after you " +
+      "tap \u201cUse my location\u201d.",
     "Strict Content Security Policy; user text is never rendered as HTML, so it cannot run as code.",
     "All inputs are validated (ranges, lengths, fixed option lists); imports are schema-checked.",
     "Honest limit: anyone with access to this unlocked device/browser can see local data. " +

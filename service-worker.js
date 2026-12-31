@@ -17,7 +17,8 @@
 "use strict";
 
 // Bump this version whenever the app shell files change.
-const CACHE_VERSION = "eco-track-v1";
+// v2: location card (app.js/index.html/styles.css/privacy.html changed).
+const CACHE_VERSION = "eco-track-v2";
 
 // The complete list of files that may be cached. Nothing else is cached.
 const APP_SHELL = [
